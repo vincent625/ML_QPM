@@ -1,8 +1,9 @@
 """Physical-operation QPM references, independent of outcome-peer eligibility.
 
-Raw sensor counts are compared within an instrument/pipette only. Command-time
-geometry and liquid-class settings are recovered from CSA/debug, not inherited
-from an earlier aspiration. References are empirical, not certified healthy.
+Command-time geometry and liquid-class settings are recovered from CSA/debug,
+not inherited from an earlier aspiration. Same-instrument and pooled-instrument
+references retain amplitudes under an explicitly unverified sensor-comparability
+assumption. References are screen-qualified, not certified healthy.
 """
 from __future__ import annotations
 
@@ -21,19 +22,27 @@ import numpy as np
 import pandas as pd
 import pyarrow.parquet as pq
 from qpm_trace_quality import QUALITY_FIELDS, eligible_waveforms, ensure_trace_quality_cache
+from qpm_waveform_deviation import DEFINITION as DEVIATION_DEFINITION, waveform_deviation
+from qpm_elapsed_comparison import (historical_elapsed_summary, physical_run_elapsed, elapsed_comparison,
+    MEMBER_ELAPSED_FIELDS, SOURCE_ELAPSED_FIELDS)
+from qpm_background_calibration import (fit_background, score_background,
+    VERSION as BACKGROUND_VERSION)
 
-VERSION = "qpm-physical-reference-1.4.0-outcome-qualified"
+VERSION = "qpm-physical-reference-1.8.0-background-relative-calibration"
 # Reference scoring can evolve without invalidating unchanged debug parsing.
 CONTEXT_PARSER_VERSION = "qpm-physical-reference-1.0.0"
 DEFAULT_POLICY = {
-    "version": "qpm-waveform-reference-policy-1.1.0",
-    "time_policy": "retrospective",
-    "minimum_physical_runs": 8,
+    "version": "qpm-waveform-reference-policy-1.3.0-weighted-prior-history",
+    "time_policy": "prior_only",
+    "prior_time_basis": "recorded_run_date_strict_before_target_date",
+    "minimum_physical_runs": 1,
+    "minimum_percentile_physical_runs": 8,
     "preferred_physical_runs": 20,
-    "instrument_policy": "same_instrument_then_cross_instrument_shape",
-    "minimum_cross_instrument_instruments": 2,
-    "cross_instrument_normalization": "baseline_center_then_unit_peak_to_peak",
+    "instrument_policy": "same_instrument_and_pooled_all_instruments",
+    "minimum_cross_instrument_instruments": 1,
+    "cross_instrument_normalization": "baseline_center_only",
     "allow_cross_step_fallback": True,
+    "reference_match_policy": "all_compatible_physical_settings",
     "chip_context_for_coupler": True,
     "require_outcome_qualified_reference": True,
 }
@@ -63,15 +72,27 @@ def load_policy(project: Path, overrides: dict | None = None) -> dict:
         policy.update(overrides)
     if policy["time_policy"] not in {"prior_only", "retrospective"}:
         raise ValueError("Waveform time_policy must be prior_only or retrospective")
-    if policy["instrument_policy"] not in {"same_instrument_only", "same_instrument_then_cross_instrument_shape"}:
-        raise ValueError("Only same-instrument raw references or normalized cross-instrument shape fallback are supported")
-    if policy["cross_instrument_normalization"] != "baseline_center_then_unit_peak_to_peak":
-        raise ValueError("Cross-instrument raw-count pooling is not enabled")
+    if policy["instrument_policy"] not in {"same_instrument_only", "same_instrument_then_cross_instrument_shape",
+                                           "same_instrument_and_pooled_all_instruments"}:
+        raise ValueError("Unknown instrument reference policy")
+    normalization = policy["cross_instrument_normalization"]
+    expected = ("baseline_center_only" if policy["instrument_policy"] == "same_instrument_and_pooled_all_instruments"
+                else "baseline_center_then_unit_peak_to_peak")
+    if policy["instrument_policy"] != "same_instrument_only" and normalization != expected:
+        raise ValueError(f"Instrument policy requires {expected}; silent amplitude-policy changes are forbidden")
+    if normalization not in {"baseline_center_only", "baseline_center_then_unit_peak_to_peak"}:
+        raise ValueError("Unrecognized cross-instrument normalization")
+    if policy["prior_time_basis"] not in {"recorded_run_date_strict_before_target_date", "recorded_run_start_strict_before_target"}:
+        raise ValueError("Unknown prior-reference time basis")
+    if policy["reference_match_policy"] not in {"all_compatible_physical_settings", "exact_step_then_physical_fallback"}:
+        raise ValueError("Unknown physical reference matching policy")
     instrument_minimum = policy["minimum_cross_instrument_instruments"]
-    if isinstance(instrument_minimum, bool) or not isinstance(instrument_minimum, int) or instrument_minimum < 2:
-        raise ValueError("Cross-instrument shape references require at least two reference instruments")
-    if int(policy["minimum_physical_runs"]) < 8:
-        raise ValueError("Waveform references require at least eight independent physical runs")
+    if isinstance(instrument_minimum, bool) or not isinstance(instrument_minimum, int) or instrument_minimum < 1:
+        raise ValueError("Historical references require at least one instrument")
+    for field, floor in [("minimum_physical_runs", 1), ("minimum_percentile_physical_runs", 8)]:
+        value = policy[field]
+        if isinstance(value, bool) or not isinstance(value, int) or value < floor:
+            raise ValueError(f"{field} must be an integer >= {floor}")
     return policy
 
 
@@ -288,7 +309,25 @@ def load_profiles(project: Path) -> tuple[pd.DataFrame, dict]:
                     on="observation_id", how="left", validate="many_to_one")
     qpm["reference_eligible"] = qpm["reference_eligible"].fillna(False).astype(bool)
     cache["reference_qualification"] = qualification_metadata
+    from qpm_command_elapsed import attach_command_elapsed
+    qpm, elapsed_manifest = attach_command_elapsed(qpm, project)
+    cache["command_elapsed"] = elapsed_manifest
     return qpm, cache
+
+
+def prior_reference_mask(run_start_times: pd.Series, target_time, policy: dict) -> pd.Series:
+    """Shared recorded-time eligibility for templates and score calibration.
+
+The active date-only rule deliberately excludes same-day history because raw
+instrument clocks/timezones and archive availability have not been verified.
+"""
+    times = pd.to_datetime(run_start_times, utc=True, errors="coerce", format="mixed")
+    cutoff = pd.to_datetime(target_time, utc=True, errors="coerce")
+    if policy.get("prior_time_basis", "recorded_run_start_strict_before_target") == "recorded_run_date_strict_before_target_date":
+        times = times.dt.normalize()
+        if pd.notna(cutoff):
+            cutoff = cutoff.normalize()
+    return times.lt(cutoff) & times.notna()
 
 
 def prepare_reference_pool(qpm: pd.DataFrame, target: pd.Series, policy: dict) -> pd.DataFrame:
@@ -299,9 +338,9 @@ def prepare_reference_pool(qpm: pd.DataFrame, target: pd.Series, policy: dict) -
             raise ValueError("Historical waveform eligibility has not been verified against chip/lane reads and barcode balance")
         pool = pool[pool["reference_eligible"].eq(True)].copy()
     if policy["time_policy"] == "prior_only":
-        times = pd.to_datetime(pool["run_start_time"], utc=True, errors="coerce")
-        target_time = pd.to_datetime(target["run_start_time"], utc=True, errors="coerce")
-        pool = pool[times.lt(target_time) & times.notna()]
+        pool = pool[prior_reference_mask(pool["run_start_time"], target["run_start_time"], policy)]
+    pool.attrs["reference_time_basis"] = policy.get("prior_time_basis", "recorded_run_start_strict_before_target")
+    pool.attrs["reference_archive_availability_verified"] = False
     return pool
 
 
@@ -311,6 +350,8 @@ def reference_template(reference: pd.DataFrame, target_time, *, shape_only=False
     This is identical to the operation-by-operation calculation, but dates,
     medians and audit members are calculated once for a shared cohort.
     """
+    if reference.empty:
+        raise ValueError("Cannot construct a waveform reference without a compatible physical run")
     grouped = reference.groupby(["physical_run_id", "observation_id"], sort=False)[PROFILE_COLUMNS].median()
     matrix = grouped.groupby(level="physical_run_id", sort=False).median().to_numpy(float)
     median = np.median(matrix, axis=0)
@@ -337,15 +378,45 @@ def reference_template(reference: pd.DataFrame, target_time, *, shape_only=False
     audit["reference_includes_future"]=dates.ge(target_time).groupby(reference.physical_run_id.to_numpy(),sort=False).any()
     audit["weight_per_physical_run"]=1
     audit["reference_profile_unit"]="dimensionless_shape" if shape_only else "raw_sensor_counts"
+    audit["reference_time_basis"]=reference.attrs.get("reference_time_basis", "recorded_run_start_time")
+    audit["reference_archive_availability_verified"]=False
+    per_run_elapsed, timed_operations = physical_run_elapsed(reference)
+    audit["reference_command_elapsed_s"] = per_run_elapsed.reindex(audit.index)
+    timed_counts = timed_operations.groupby("physical_run_id", sort=False).size() if len(timed_operations) else pd.Series(dtype=int)
+    audit["reference_command_elapsed_operations"] = timed_counts.reindex(audit.index).fillna(0).astype(int)
+    audit["reference_command_elapsed_included"] = audit.reference_command_elapsed_s.notna()
+    if len(timed_operations) and "command_elapsed_timestamp_resolution_s" in timed_operations:
+        resolution = pd.to_numeric(timed_operations.command_elapsed_timestamp_resolution_s, errors="coerce")
+        per_run_resolution = resolution.groupby(timed_operations.physical_run_id.to_numpy(), sort=False).max()
+        audit["reference_command_elapsed_resolution_s"] = per_run_resolution.reindex(audit.index)
+    else:
+        audit["reference_command_elapsed_resolution_s"] = np.nan
     audit_members=audit.reset_index().rename(columns={"physical_run_id":"reference_physical_run_id"}).to_dict("records")
     return dict(matrix=matrix, median=median, q05=q05, q95=q95, amplitude=amplitude,
                 scale=scale, ref_scores=ref_scores, audit_members=audit_members,
-                instrument_ids=sorted(reference.instrument_id.unique()))
+                instrument_ids=sorted(reference.instrument_id.unique()),
+                elapsed_summary=historical_elapsed_summary(reference))
+
+
+def reference_support(run_count: int, instrument_count: int, policy: dict) -> dict:
+    """Make descriptive sparse references explicit without inventing certainty."""
+    percentile_available = run_count >= int(policy["minimum_percentile_physical_runs"])
+    return dict(reference_percentile_available=bool(percentile_available),
+                reference_uncertainty=("single_reference" if run_count == 1 else
+                    "sparse_reference" if not percentile_available else "empirical_reference"),
+                reference_band_status=("single_reference_no_population_band" if run_count == 1 else
+                    "sparse_empirical_range_not_confidence_interval" if not percentile_available else
+                    "empirical_pointwise_range_not_confidence_interval"),
+                reference_single_instrument=bool(instrument_count == 1),
+                reference_precision=("single_reference_descriptive_only" if run_count == 1 else
+                    "sparse_descriptive_no_percentile" if not percentile_available else
+                    "sparse_exploratory" if run_count < policy["preferred_physical_runs"] else
+                    "empirical_not_certified_healthy"))
 
 
 def scan_references(project: Path, target_id: str, config: dict,
                     profiles: tuple[pd.DataFrame, dict] | None = None) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, dict]:
-    policy = load_policy(project, {"minimum_physical_runs": config.get("minimum_reference_physical_runs", 8),
+    policy = load_policy(project, {"minimum_physical_runs": config.get("minimum_reference_physical_runs", 1),
                                    **config.get("waveform_reference_policy_overrides", {})})
     qpm, cache = profiles if profiles is not None else load_profiles(project)
     qpm = eligible_waveforms(qpm)
@@ -361,9 +432,18 @@ def scan_references(project: Path, target_id: str, config: dict,
     levels = [("physical_same_instrument_step_location", PHYSICAL_KEYS + ["workflow_stage", "process_step", "location"])]
     if policy["allow_cross_step_fallback"]:
         levels.append(("physical_same_instrument_cross_step", PHYSICAL_KEYS))
+    if policy["reference_match_policy"] == "all_compatible_physical_settings":
+        levels = [("physical_same_instrument_all_compatible_settings", PHYSICAL_KEYS)]
     lookups = [(name, keys, pool.groupby(keys, dropna=False, sort=False).indices) for name, keys in levels]
+    # Count every quality/configuration-eligible target physical-run operation,
+    # not only selected, affected or report-lane operations.
+    target_block = qpm.loc[qpm.physical_run_id.eq(target.iloc[0].physical_run_id)
+                           & qpm.command_context_status.eq("command_verified")]
+    target_counts = {name: target_block.groupby(keys, dropna=False, sort=False).size().to_dict()
+                     for name, keys in levels}
     scores, coverage, members = [], [], []
     template_cache = {}
+    background_cache = {}
     minimum = int(policy["minimum_physical_runs"])
     for _, row in target.sort_values("operation_index").iterrows():
         cover = {key: row[key] for key in ["operation_id", "operation_index", "operation", "programmed_volume_ul", "liquid_class_index", "legacy_liquid_class_index", "workflow_stage", "process_step", "location", "command_context_status", "container_geometry_index", "command_container_geometry_index", "deck_geometry_index", "command_deck_geometry_index"]}
@@ -398,28 +478,44 @@ def scan_references(project: Path, target_id: str, config: dict,
         if cache_key not in template_cache:
             template_cache[cache_key] = reference_template(reference, row["run_start_time"])
         template = template_cache[cache_key]
+        if cache_key not in background_cache:
+            family_id = hashlib.sha256(json.dumps(cache_key, default=str).encode()).hexdigest()[:20]
+            background_cache[cache_key] = fit_background(reference, family_id=family_id, template=template,
+                calibration_json=row.get("waveform_component_calibration_json"),
+                target_block_operations=target_counts[level].get(cache_key[1], 0),
+                reference_scope="same_instrument")
         matrix = template["matrix"]
         observed = row[PROFILE_COLUMNS].to_numpy(float)
         median, q05, q95 = template["median"], template["q05"], template["q95"]
         amplitude, scale = template["amplitude"], template["scale"]
         shape = float(np.sqrt(np.mean(np.clip((observed - median) / scale, -10, 10) ** 2)))
         ref_scores = template["ref_scores"]
-        percentile = float(((ref_scores <= shape).sum() + 1) / (len(matrix) + 1))
+        support = reference_support(len(matrix), 1, policy)
+        percentile = (float(((ref_scores <= shape).sum() + 1) / (len(matrix) + 1))
+                      if support["reference_percentile_available"] else np.nan)
         outside = float(np.mean((observed < q05) | (observed > q95)))
         ratio = float(np.ptp(observed) / amplitude) if amplitude else np.nan
         record = {key: row[key] for key in ["observation_id", "physical_run_id", "instrument_id", "archive_id", "chip_lane", "operation_id", "operation_index", "operation", "pipette", "programmed_volume_ul", "event_time", "workflow_stage", "process_step", "source_file", "pressure_unit", "liquid_class_index", "legacy_liquid_class_index", "location", "container_geometry_name", "container_model", "deck_geometry_name", "liquid_class_name", "command_context_status"] + PHYSICAL_KEYS[5:]}
         record.update({key: row[key] for key in QUALITY_FIELDS if key in row})
+        record.update({key: row.get(key) for key in SOURCE_ELAPSED_FIELDS})
         record.update(matched_reference_level=level, reference_physical_runs=len(matrix), reference_time_policy=policy["time_policy"],
                       reference_scope="same_instrument", reference_profile_unit="raw_sensor_counts",
                       reference_normalization="baseline_center_only", reference_instruments=1,
                       reference_instrument_ids=str(row["instrument_id"]), reference_shape_only=False,
+                      reference_time_basis=policy["prior_time_basis"], reference_archive_availability_verified=False,
+                      reference_sensor_comparability_verified=False,
                       reference_observed_profile=json.dumps(observed.tolist()),
-                      reference_precision="sparse_exploratory" if len(matrix) < policy["preferred_physical_runs"] else "empirical_not_certified_healthy",
                       qpm_shape_score=shape, qpm_anomaly_percentile=percentile, outside_90pct_envelope_fraction=outside,
                       amplitude_ratio_to_reference=ratio, waveform_morphology="amplified_waveform" if ratio > 1.5 else "attenuated_waveform" if ratio < .65 else "shape_deviation" if outside >= .25 else "subtle_or_mixed_deviation",
                       pool_transfer_relevant_step=bool(re.search(r"sample|pool|library|ligat|transfer|amplicon", str(row["process_step"]) + str(row["location"]), re.I)),
                       observed_profile=json.dumps(observed.tolist()), reference_median_profile=json.dumps(median.tolist()),
                       reference_q05_profile=json.dumps(q05.tolist()), reference_q95_profile=json.dumps(q95.tolist()))
+        record.update(support)
+        record["waveform_component_calibration_json"] = row.get("waveform_component_calibration_json")
+        elapsed_fields, elapsed_kwargs = elapsed_comparison(row, template["elapsed_summary"])
+        record.update(waveform_deviation(observed, median, calibration=row.get("waveform_component_calibration_json"), **elapsed_kwargs))
+        record.update(elapsed_fields)
+        record.update(score_background(row, observed, record, background_cache[cache_key]))
         scores.append(record)
         cover.update(reference_status="scored", reference_physical_runs=len(matrix), reason="matched_verified_physical_configuration",
                      matched_reference_level=level, reference_scope="same_instrument")
@@ -434,19 +530,31 @@ def scan_references(project: Path, target_id: str, config: dict,
                 "independent_of_outcome_peer_filter": True, "usable_target_operations": len(target), "scored_operations": len(scores),
                 "liquid_class_labels_corrected": corrections,
                 "context_cache_parser_sha256": cache["parser_sha256"], "input_archives": cache["archives"],
+                "deviation_metric_definition": DEVIATION_DEFINITION,
+                "legacy_shape_percentile_definition": "pointwise_MAD_scaled_RMS; not_the_weighted_composite; exploratory_not_failure_probability",
+                "reference_time_basis": policy["prior_time_basis"],
+                "reference_archive_availability_verified": False,
+                "minimum_count_is_availability_not_confidence": True,
                 "Er72_excluded_from_target_and_references": True,
                 "trace_quality_version": cache.get("trace_quality", {}).get("version"),
+                "command_elapsed_extraction": cache.get("command_elapsed", {}),
+                "timing_metric": "relative command elapsed time; matching reply minus command sent, not liquid-movement duration",
+                "operations_with_elapsed_comparison": sum(row.get("command_elapsed_comparison_status") == "available_relative_command_elapsed" for row in scores),
+                "historical_background_calibration": {"version": BACKGROUND_VERSION,
+                    "families": [value["audit"] for value in background_cache.values()]},
                 "warnings": [f"Physical QPM scan: {len(scores)}/{len(target)} usable operations have >= {minimum} compatible physical runs; uncovered operations are unresolved.",
                              f"{corrections} target liquid-class labels differ from legacy inherited labels; actual GA/GD command labels are used.",
-                             "Waveform references are independent of strict outcome peers. Same instrument/pipette only; no uncalibrated cross-instrument raw-count pooling.",
-                             "Retrospective waveform references may include later runs; not prospective validation." if policy["time_policy"] == "retrospective" else "Waveform references use prior physical runs only.",
+                             "Waveform references are independent of strict outcome peers. This view matches the same instrument/pipette; the separate all-instrument view pools compatible raw-count waveforms under an unverified sensor-comparability assumption.",
+                             "Retrospective waveform references may include later runs; not prospective validation." if policy["time_policy"] == "retrospective" else "Waveform references use strictly earlier recorded dates; same-day, future and unknown dates are excluded. Raw clock/timezone and archive/outcome availability are unverified, so this is not certified prospective validation.",
                              "Liquid-class settings do not verify actual liquid identity, tip wetting, input quality, or delivered volume. Cross-step fallback is exploratory and explicitly labeled.",
                              "Sensor calibration history, controller firmware, and hardware replacements are not verified; same-instrument matching does not prove sensor invariance.",
+                             "Any available compatible good-run history supplies a descriptive reference. A single run defines one curve, not a population band; fewer than eight runs do not receive a shape-score percentile.",
+                             "qpm_shape_score and qpm_anomaly_percentile retain the legacy pointwise-MAD metric for audit compatibility. They are not calibrated percentiles of the new weighted composite.",
                              "Empirical reference bands and shape percentiles are exploratory; not calibrated false-positive probabilities or certified healthy references."]}
     failed = [archive for archive in cache["archives"] if archive["status"] == "failed"]
     if failed:
         metadata["warnings"].append(f"{len(failed)} command-context archives failed parsing and cannot supply references; see input archive audit.")
-    return pd.DataFrame(scores), coverage_frame, pd.DataFrame(members, columns=["target_operation_id", "target_operation_index", "reference_physical_run_id", "reference_observation_ids", "reference_archive_ids", "reference_instrument_id", "reference_run_start_time", "reference_operation_count", "reference_includes_future", "matched_reference_level", "weight_per_physical_run", "reference_profile_unit"]), metadata
+    return pd.DataFrame(scores), coverage_frame, pd.DataFrame(members, columns=["target_operation_id", "target_operation_index", "reference_physical_run_id", "reference_observation_ids", "reference_archive_ids", "reference_instrument_id", "reference_run_start_time", "reference_operation_count", "reference_includes_future", "matched_reference_level", "weight_per_physical_run", "reference_profile_unit", "reference_time_basis", "reference_archive_availability_verified", *MEMBER_ELAPSED_FIELDS]), metadata
 
 
 def write_reference_audit(output: Path, coverage: pd.DataFrame, members: pd.DataFrame, metadata: dict) -> None:

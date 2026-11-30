@@ -1,0 +1,660 @@
+{
+  "version": "0.34.1",
+  "runtime_modules": 60,
+  "synthetic_test_modules": 18,
+  "contents": "Plugin source, policy examples, reporting template and synthetic regression subset.",
+  "excludes": "Production model artifacts and reference banks, CSA archives, individual run outputs, images and identifiers.",
+  "files": [
+    {
+      "path": "configs/outcome_reference_policy.json",
+      "source_name": "outcome_reference_policy.json",
+      "source_sha256": "bae67dc5232f221878b80c28ddf178ab97bd2bb4e90905dedbdd6a495c577e8e",
+      "sha256": "bae67dc5232f221878b80c28ddf178ab97bd2bb4e90905dedbdd6a495c577e8e",
+      "change": null
+    },
+    {
+      "path": "configs/qpm_dropout_plugin_config.json",
+      "source_name": "qpm_dropout_plugin_config.json",
+      "source_sha256": "c97a289325bd5a48787829e9ffa58a7d050c628d12a5b6ab16e5527b451c9679",
+      "sha256": "7bbeceb324635ad048fe0ad5289dddf527f513bd0c1a77c58c290bf159719408",
+      "change": "Replace deployment-specific absolute path with portable required veto-audit path."
+    },
+    {
+      "path": "configs/qpm_waveform_reference_policy.json",
+      "source_name": "qpm_waveform_reference_policy.json",
+      "source_sha256": "cf212479d3391c8574a75ec0c11cc96a174d74e60f1060bcea92fd5fad0a9b25",
+      "sha256": "cf212479d3391c8574a75ec0c11cc96a174d74e60f1060bcea92fd5fad0a9b25",
+      "change": null
+    },
+    {
+      "path": "configs/reference_qualification_policy.json",
+      "source_name": "qpm_reference_qualification.py",
+      "source_sha256": "e50527e31d607cefea678d0dc70534415d199b2479d0319b3287641435d43ad2",
+      "sha256": "1bee743cdb34a9fafd5d5e2e8aacd1c0b0eb0bfccfb6cd3617edffe1610a3816",
+      "change": "derived policy or copy at runtime/repository path"
+    },
+    {
+      "path": "pipeline/analyze_additional_dropout_steps.py",
+      "source_name": "analyze_additional_dropout_steps.py",
+      "source_sha256": "ea65446df51f5290383d2a77d18f302dc3a52c9b608527bdf7282598f9986e3f",
+      "sha256": "e6d296a688534a732652451fbfddf87ab140c9e1f8171959f84d40e88b70440c",
+      "change": "Only reusable runtime functions/constants included verbatim; individual case studies excluded."
+    },
+    {
+      "path": "pipeline/analyze_csa.py",
+      "source_name": "analyze_csa.py",
+      "source_sha256": "e9d25dbad4d55ab5bc21dfe58948f97274ae2f4a8c18211d29cc238bc8798d57",
+      "sha256": "e9d25dbad4d55ab5bc21dfe58948f97274ae2f4a8c18211d29cc238bc8798d57",
+      "change": null
+    },
+    {
+      "path": "pipeline/analyze_dna_rna_barcode_balance.py",
+      "source_name": "analyze_dna_rna_barcode_balance.py",
+      "source_sha256": "4336b8c5092783a629f797821eddffa216cbf21ff1be15d97a65b9da11d2a72a",
+      "sha256": "4336b8c5092783a629f797821eddffa216cbf21ff1be15d97a65b9da11d2a72a",
+      "change": null
+    },
+    {
+      "path": "pipeline/analyze_qpm_volume_diagnostics.py",
+      "source_name": "analyze_qpm_volume_diagnostics.py",
+      "source_sha256": "ae7b87a22d9f823a4c4f2bd0e54cdfb4650ec3e67abd07a0400cb669a19fcc10",
+      "sha256": "ae7b87a22d9f823a4c4f2bd0e54cdfb4650ec3e67abd07a0400cb669a19fcc10",
+      "change": null
+    },
+    {
+      "path": "pipeline/build_expanded_reference_bank.py",
+      "source_name": "build_expanded_reference_bank.py",
+      "source_sha256": "7f3b3b0030c78809fd89474f654a0eb1c7901791a8c16e34639b7b160a8c5e6f",
+      "sha256": "7f3b3b0030c78809fd89474f654a0eb1c7901791a8c16e34639b7b160a8c5e6f",
+      "change": null
+    },
+    {
+      "path": "pipeline/compare_qpm_classes_operations.py",
+      "source_name": "compare_qpm_classes_operations.py",
+      "source_sha256": "c27955067a987873298f316f9bab4a84249beeefc5859c7bca4af90716c5fc36",
+      "sha256": "c27955067a987873298f316f9bab4a84249beeefc5859c7bca4af90716c5fc36",
+      "change": null
+    },
+    {
+      "path": "pipeline/compare_qpm_models.py",
+      "source_name": "compare_qpm_models.py",
+      "source_sha256": "e4454b442a44fd7968cd0dea516aebe7ba33aefb4ac84a233c044e06e06d9b54",
+      "sha256": "e4454b442a44fd7968cd0dea516aebe7ba33aefb4ac84a233c044e06e06d9b54",
+      "change": null
+    },
+    {
+      "path": "pipeline/csa_low_performance_diagnostics.py",
+      "source_name": "csa_low_performance_diagnostics.py",
+      "source_sha256": "a028264012ee3ae0f998243b48b3af47b9188cf4c0fea514e982beddf881e022",
+      "sha256": "a028264012ee3ae0f998243b48b3af47b9188cf4c0fea514e982beddf881e022",
+      "change": null
+    },
+    {
+      "path": "pipeline/csa_root_cause_hypotheses.py",
+      "source_name": "csa_root_cause_hypotheses.py",
+      "source_sha256": "59a0e3594e3692b7013480c9e6b1ace036ddcfd16cede94b74c498ea12690c5b",
+      "sha256": "59a0e3594e3692b7013480c9e6b1ace036ddcfd16cede94b74c498ea12690c5b",
+      "change": null
+    },
+    {
+      "path": "pipeline/find_qpm_failure_examples.py",
+      "source_name": "find_qpm_failure_examples.py",
+      "source_sha256": "a440be6c48ad76171f38f4302346d5366aef921e00132aa4ced7b3e5cf4835d6",
+      "sha256": "a440be6c48ad76171f38f4302346d5366aef921e00132aa4ced7b3e5cf4835d6",
+      "change": null
+    },
+    {
+      "path": "pipeline/forecast_next_run_csa.py",
+      "source_name": "forecast_next_run_csa.py",
+      "source_sha256": "9b048c11bc9dce414d938345f89564a24485080b71ff4a96facfb887b5d6d56e",
+      "sha256": "9b048c11bc9dce414d938345f89564a24485080b71ff4a96facfb887b5d6d56e",
+      "change": null
+    },
+    {
+      "path": "pipeline/outcome_reference.py",
+      "source_name": "outcome_reference.py",
+      "source_sha256": "94f5ecdd1f06202d30588366fb7748055e59b78855b5866ae4899d27df6e4ebc",
+      "sha256": "94f5ecdd1f06202d30588366fb7748055e59b78855b5866ae4899d27df6e4ebc",
+      "change": null
+    },
+    {
+      "path": "pipeline/outcome_reference_policy.json",
+      "source_name": "outcome_reference_policy.json",
+      "source_sha256": "bae67dc5232f221878b80c28ddf178ab97bd2bb4e90905dedbdd6a495c577e8e",
+      "sha256": "bae67dc5232f221878b80c28ddf178ab97bd2bb4e90905dedbdd6a495c577e8e",
+      "change": null
+    },
+    {
+      "path": "pipeline/plot_dropout_workflow_curves.py",
+      "source_name": "plot_dropout_workflow_curves.py",
+      "source_sha256": "eb23d22a2d4e8c7d1b0b8cf51d6f5d31853713765ce2627d217c7048835f16da",
+      "sha256": "fd6bb52184a7f45b58fa02917bcd3868db5281f17969d5522b1a0ec74672c31d",
+      "change": "Only reusable runtime functions/constants included verbatim; individual case studies excluded."
+    },
+    {
+      "path": "pipeline/prepare_all_qpm_volumes.py",
+      "source_name": "prepare_all_qpm_volumes.py",
+      "source_sha256": "e1e0e5aceab26e861752f50cd685deded9f9cb719051cb3895baab6d2055ee2c",
+      "sha256": "e1e0e5aceab26e861752f50cd685deded9f9cb719051cb3895baab6d2055ee2c",
+      "change": null
+    },
+    {
+      "path": "pipeline/qpm_all_volume_inference.py",
+      "source_name": "qpm_all_volume_inference.py",
+      "source_sha256": "a68464fcddde05a3d1033fdb97ef39aedb480158e8825ba1751a0935942ca378",
+      "sha256": "a68464fcddde05a3d1033fdb97ef39aedb480158e8825ba1751a0935942ca378",
+      "change": null
+    },
+    {
+      "path": "pipeline/qpm_background_calibration.py",
+      "source_name": "qpm_background_calibration.py",
+      "source_sha256": "bdff5774c13bad7739f6ed2e75063a5250e2df787c9cbed5333619cb90bc47b2",
+      "sha256": "bdff5774c13bad7739f6ed2e75063a5250e2df787c9cbed5333619cb90bc47b2",
+      "change": null
+    },
+    {
+      "path": "pipeline/qpm_background_reporting.py",
+      "source_name": "qpm_background_reporting.py",
+      "source_sha256": "ca5e4c4570daa1946f168732a4ce0ed0dd2339678276b1a009bb38dbe9dc7c5a",
+      "sha256": "ca5e4c4570daa1946f168732a4ce0ed0dd2339678276b1a009bb38dbe9dc7c5a",
+      "change": null
+    },
+    {
+      "path": "pipeline/qpm_barcode_outcome_history.py",
+      "source_name": "qpm_barcode_outcome_history.py",
+      "source_sha256": "66095466706d0a2e6aa810fb9325f3cccaea3ef3862410aeda06d0b7d23e932e",
+      "sha256": "66095466706d0a2e6aa810fb9325f3cccaea3ef3862410aeda06d0b7d23e932e",
+      "change": null
+    },
+    {
+      "path": "pipeline/qpm_barcode_reference.py",
+      "source_name": "qpm_barcode_reference.py",
+      "source_sha256": "59ae8418ec13bf35ff13d4b61aed57fdc76d2d0ad6398c51b6f11644163813a3",
+      "sha256": "59ae8418ec13bf35ff13d4b61aed57fdc76d2d0ad6398c51b6f11644163813a3",
+      "change": null
+    },
+    {
+      "path": "pipeline/qpm_baseline_comparison.py",
+      "source_name": "qpm_baseline_comparison.py",
+      "source_sha256": "ef395d06442eccf1d42e7317fe072fdc5818cb3d8886dd426c120dab3e24fa2c",
+      "sha256": "ef395d06442eccf1d42e7317fe072fdc5818cb3d8886dd426c120dab3e24fa2c",
+      "change": null
+    },
+    {
+      "path": "pipeline/qpm_command_elapsed.py",
+      "source_name": "qpm_command_elapsed.py",
+      "source_sha256": "b8e8180c6de8256b42518306129cbc159c4290a15bec3923c7ae4c7c8027279d",
+      "sha256": "b8e8180c6de8256b42518306129cbc159c4290a15bec3923c7ae4c7c8027279d",
+      "change": null
+    },
+    {
+      "path": "pipeline/qpm_compact_fleet_evidence.py",
+      "source_name": "qpm_compact_fleet_evidence.py",
+      "source_sha256": "7568734cc1428197eded92bc1b38d6554987395d902ac1dceccad1cfebd898e5",
+      "sha256": "7568734cc1428197eded92bc1b38d6554987395d902ac1dceccad1cfebd898e5",
+      "change": null
+    },
+    {
+      "path": "pipeline/qpm_compact_fleet_layout.html",
+      "source_name": "qpm_compact_fleet_layout.html",
+      "source_sha256": "c8fc78ed32840c96d532f7da3b6d16967196cacd2aa9d078d4b1205ee2e1ae71",
+      "sha256": "c8fc78ed32840c96d532f7da3b6d16967196cacd2aa9d078d4b1205ee2e1ae71",
+      "change": null
+    },
+    {
+      "path": "pipeline/qpm_compact_fleet_report.py",
+      "source_name": "qpm_compact_fleet_report.py",
+      "source_sha256": "de5a61413ad84b289e8f12a19da8649117502d007ba206d3f2e67aca0b548cf5",
+      "sha256": "de5a61413ad84b289e8f12a19da8649117502d007ba206d3f2e67aca0b548cf5",
+      "change": null
+    },
+    {
+      "path": "pipeline/qpm_compact_graphics.py",
+      "source_name": "qpm_compact_graphics.py",
+      "source_sha256": "89f0136378118ed5ec5ed631506ada22e6e0373c0f2dd5fc19dff5e31f1dbf81",
+      "sha256": "89f0136378118ed5ec5ed631506ada22e6e0373c0f2dd5fc19dff5e31f1dbf81",
+      "change": null
+    },
+    {
+      "path": "pipeline/qpm_cross_instrument_reference.py",
+      "source_name": "qpm_cross_instrument_reference.py",
+      "source_sha256": "4f8d797695da71f91ca6881eba2f1ca66e9426a1227bfd34e74c47945f20b641",
+      "sha256": "4f8d797695da71f91ca6881eba2f1ca66e9426a1227bfd34e74c47945f20b641",
+      "change": null
+    },
+    {
+      "path": "pipeline/qpm_deviation_calibration.py",
+      "source_name": "qpm_deviation_calibration.py",
+      "source_sha256": "2ed2823dd37ecb65a74a508ec6b9c27124eb3185d9ddf358f2ba097da04928f6",
+      "sha256": "2ed2823dd37ecb65a74a508ec6b9c27124eb3185d9ddf358f2ba097da04928f6",
+      "change": null
+    },
+    {
+      "path": "pipeline/qpm_deviation_display.py",
+      "source_name": "qpm_deviation_display.py",
+      "source_sha256": "19308bd1ef724ae8e8b42cf291114f7d04d9b0500c4beb40109aece760141da5",
+      "sha256": "19308bd1ef724ae8e8b42cf291114f7d04d9b0500c4beb40109aece760141da5",
+      "change": null
+    },
+    {
+      "path": "pipeline/qpm_diagnostic_extensions.py",
+      "source_name": "qpm_diagnostic_extensions.py",
+      "source_sha256": "56ad72f1ae47f1cb5c38c7e96e180d748d9572b23a622afa0373ee566077182d",
+      "sha256": "56ad72f1ae47f1cb5c38c7e96e180d748d9572b23a622afa0373ee566077182d",
+      "change": null
+    },
+    {
+      "path": "pipeline/qpm_discovery_display.py",
+      "source_name": "qpm_discovery_display.py",
+      "source_sha256": "d0ba00258531700454d81f34c57de7f1ef70932bc0aca1b7a887a3480afa43c5",
+      "sha256": "d0ba00258531700454d81f34c57de7f1ef70932bc0aca1b7a887a3480afa43c5",
+      "change": null
+    },
+    {
+      "path": "pipeline/qpm_discovery_timeline.py",
+      "source_name": "qpm_discovery_timeline.py",
+      "source_sha256": "a262cad468e5559ec0f286f3b3776e39b5dc84de13121f3a1b36c0884912c119",
+      "sha256": "a262cad468e5559ec0f286f3b3776e39b5dc84de13121f3a1b36c0884912c119",
+      "change": null
+    },
+    {
+      "path": "pipeline/qpm_dropout_plugin.py",
+      "source_name": "qpm_dropout_plugin.py",
+      "source_sha256": "b15af163fd361c49bd77136c218f2bceac5025fb29bc3824a1478fd62a6eecd8",
+      "sha256": "b15af163fd361c49bd77136c218f2bceac5025fb29bc3824a1478fd62a6eecd8",
+      "change": null
+    },
+    {
+      "path": "pipeline/qpm_dropout_plugin_config.json",
+      "source_name": "qpm_dropout_plugin_config.json",
+      "source_sha256": "c97a289325bd5a48787829e9ffa58a7d050c628d12a5b6ab16e5527b451c9679",
+      "sha256": "7bbeceb324635ad048fe0ad5289dddf527f513bd0c1a77c58c290bf159719408",
+      "change": "Replace deployment-specific absolute path with portable required veto-audit path."
+    },
+    {
+      "path": "pipeline/qpm_dropout_plugin_requirements.txt",
+      "source_name": "qpm_dropout_plugin_requirements.txt",
+      "source_sha256": "3777ee419086eef8b20db0623766c6f710dbb4795d7f7000737825e4f0af4bfa",
+      "sha256": "3777ee419086eef8b20db0623766c6f710dbb4795d7f7000737825e4f0af4bfa",
+      "change": null
+    },
+    {
+      "path": "pipeline/qpm_elapsed_comparison.py",
+      "source_name": "qpm_elapsed_comparison.py",
+      "source_sha256": "c0c0f320f47a1bb30f87ec1ef37b9394d20afaebe0ffbf6cb34a7ee4e7d90aa5",
+      "sha256": "c0c0f320f47a1bb30f87ec1ef37b9394d20afaebe0ffbf6cb34a7ee4e7d90aa5",
+      "change": null
+    },
+    {
+      "path": "pipeline/qpm_group_path_display.py",
+      "source_name": "qpm_group_path_display.py",
+      "source_sha256": "b2cf555fba0d8524cce8d361b2b842df21161cd875e2c1ff76fcc8e7b7b2b693",
+      "sha256": "b2cf555fba0d8524cce8d361b2b842df21161cd875e2c1ff76fcc8e7b7b2b693",
+      "change": null
+    },
+    {
+      "path": "pipeline/qpm_grouping_runtime.py",
+      "source_name": "qpm_grouping_runtime.py",
+      "source_sha256": "e62019c71c27f35e48a0978aa1c116cc666f4446041f9db8090a50fd30230682",
+      "sha256": "e62019c71c27f35e48a0978aa1c116cc666f4446041f9db8090a50fd30230682",
+      "change": null
+    },
+    {
+      "path": "pipeline/qpm_internal_comparison.py",
+      "source_name": "qpm_internal_comparison.py",
+      "source_sha256": "884839df5515767650958970e005c7ba7b273fa64ab08abe097f4ef3b69e994b",
+      "sha256": "884839df5515767650958970e005c7ba7b273fa64ab08abe097f4ef3b69e994b",
+      "change": null
+    },
+    {
+      "path": "pipeline/qpm_matched_evidence.py",
+      "source_name": "qpm_matched_evidence.py",
+      "source_sha256": "b92d879e639670b825dd371f4fc2c393ed7518ef4c2afb3c53dbfc87abd3645c",
+      "sha256": "b92d879e639670b825dd371f4fc2c393ed7518ef4c2afb3c53dbfc87abd3645c",
+      "change": null
+    },
+    {
+      "path": "pipeline/qpm_metric_peer_detail.py",
+      "source_name": "qpm_metric_peer_detail.py",
+      "source_sha256": "0fd60eed4a17c2c332913d1fd9ed710fe62e65563377f226e1989037d907d69c",
+      "sha256": "0fd60eed4a17c2c332913d1fd9ed710fe62e65563377f226e1989037d907d69c",
+      "change": null
+    },
+    {
+      "path": "pipeline/qpm_native_image_bank.py",
+      "source_name": "qpm_native_image_bank.py",
+      "source_sha256": "358dbf5a87bbac16e566f3612cc46ba9d29918240bcaedd524142c4a1503993a",
+      "sha256": "358dbf5a87bbac16e566f3612cc46ba9d29918240bcaedd524142c4a1503993a",
+      "change": null
+    },
+    {
+      "path": "pipeline/qpm_native_image_html.py",
+      "source_name": "qpm_native_image_html.py",
+      "source_sha256": "f53de2360a326bf4b629b88929a8d40ee211f650eb5bce53b9e1972c99239253",
+      "sha256": "f53de2360a326bf4b629b88929a8d40ee211f650eb5bce53b9e1972c99239253",
+      "change": null
+    },
+    {
+      "path": "pipeline/qpm_native_plugin_images.py",
+      "source_name": "qpm_native_plugin_images.py",
+      "source_sha256": "e7b936cb38832bb314e4cfd8201f41a706bf339ab011481531ec6533eff94452",
+      "sha256": "e7b936cb38832bb314e4cfd8201f41a706bf339ab011481531ec6533eff94452",
+      "change": null
+    },
+    {
+      "path": "pipeline/qpm_nominal_volume_inference.py",
+      "source_name": "qpm_nominal_volume_inference.py",
+      "source_sha256": "b5306295a72f39d63187bdd0304a36f8844ce0ba414fd199cadb2f1716737473",
+      "sha256": "b5306295a72f39d63187bdd0304a36f8844ce0ba414fd199cadb2f1716737473",
+      "change": null
+    },
+    {
+      "path": "pipeline/qpm_ranked_discovery.py",
+      "source_name": "qpm_ranked_discovery.py",
+      "source_sha256": "d0d0406da651ff2c896569fc6d6f3651c52d3dab531589d90958f431f0ecd598",
+      "sha256": "d0d0406da651ff2c896569fc6d6f3651c52d3dab531589d90958f431f0ecd598",
+      "change": null
+    },
+    {
+      "path": "pipeline/qpm_reference_bank.py",
+      "source_name": "qpm_reference_bank.py",
+      "source_sha256": "42efd7ab6db5d8c7aeed7135577027b526aaeb0ba64a5d33c2b6c1258b044de1",
+      "sha256": "42efd7ab6db5d8c7aeed7135577027b526aaeb0ba64a5d33c2b6c1258b044de1",
+      "change": null
+    },
+    {
+      "path": "pipeline/qpm_reference_performance_gate.py",
+      "source_name": "qpm_reference_performance_gate.py",
+      "source_sha256": "ac66d6fbd363dabb10167262cd4ac8eae047e584fd5ed371ec44bc00292b353c",
+      "sha256": "ac66d6fbd363dabb10167262cd4ac8eae047e584fd5ed371ec44bc00292b353c",
+      "change": null
+    },
+    {
+      "path": "pipeline/qpm_reference_qualification.py",
+      "source_name": "qpm_reference_qualification.py",
+      "source_sha256": "e50527e31d607cefea678d0dc70534415d199b2479d0319b3287641435d43ad2",
+      "sha256": "e50527e31d607cefea678d0dc70534415d199b2479d0319b3287641435d43ad2",
+      "change": null
+    },
+    {
+      "path": "pipeline/qpm_run_metadata.py",
+      "source_name": "qpm_run_metadata.py",
+      "source_sha256": "211c6678ce148b8b2b16d7f16285fa26fd681212128e4efb8eb19be8b8ca2c1a",
+      "sha256": "211c6678ce148b8b2b16d7f16285fa26fd681212128e4efb8eb19be8b8ca2c1a",
+      "change": null
+    },
+    {
+      "path": "pipeline/qpm_run_mode_policy.py",
+      "source_name": "qpm_run_mode_policy.py",
+      "source_sha256": "e64a7b96c5026c91de88e02d54e71e253d83c935985913f36a38e2e6b523910d",
+      "sha256": "e64a7b96c5026c91de88e02d54e71e253d83c935985913f36a38e2e6b523910d",
+      "change": null
+    },
+    {
+      "path": "pipeline/qpm_run_mode_report.py",
+      "source_name": "qpm_run_mode_report.py",
+      "source_sha256": "dd7353913cc182e8dfdf8e8257d9c12316248399e1fa80160e6fa52d8f4e960f",
+      "sha256": "dd7353913cc182e8dfdf8e8257d9c12316248399e1fa80160e6fa52d8f4e960f",
+      "change": null
+    },
+    {
+      "path": "pipeline/qpm_same_run_curves.py",
+      "source_name": "qpm_same_run_curves.py",
+      "source_sha256": "e73db3664998ef236ec7557c741ab6a97a1e281449990e56b5c5f3b8ece61bbb",
+      "sha256": "e73db3664998ef236ec7557c741ab6a97a1e281449990e56b5c5f3b8ece61bbb",
+      "change": null
+    },
+    {
+      "path": "pipeline/qpm_same_run_matched_selection.py",
+      "source_name": "qpm_same_run_matched_selection.py",
+      "source_sha256": "905a61cc3513595a892f0d4d9dd837b3d8e99d7633425ac691be711a44597504",
+      "sha256": "905a61cc3513595a892f0d4d9dd837b3d8e99d7633425ac691be711a44597504",
+      "change": null
+    },
+    {
+      "path": "pipeline/qpm_trace_quality.py",
+      "source_name": "qpm_trace_quality.py",
+      "source_sha256": "a4c61643b5ba9de65c3b2535a7562632d5fd46063cf05802a87758e92c3b465b",
+      "sha256": "a4c61643b5ba9de65c3b2535a7562632d5fd46063cf05802a87758e92c3b465b",
+      "change": null
+    },
+    {
+      "path": "pipeline/qpm_v30_metrics.py",
+      "source_name": "qpm_v30_metrics.py",
+      "source_sha256": "87bf3737cd65097f67e0376f022044abbd8cec113edfb2dc15d86992c6d8f4cc",
+      "sha256": "87bf3737cd65097f67e0376f022044abbd8cec113edfb2dc15d86992c6d8f4cc",
+      "change": null
+    },
+    {
+      "path": "pipeline/qpm_v30_ranking.py",
+      "source_name": "qpm_v30_ranking.py",
+      "source_sha256": "d8cf8968679817be284e93770cad8a4ae8796bd86a287a478b2fe01c9e02eef0",
+      "sha256": "d8cf8968679817be284e93770cad8a4ae8796bd86a287a478b2fe01c9e02eef0",
+      "change": null
+    },
+    {
+      "path": "pipeline/qpm_v30_report.py",
+      "source_name": "qpm_v30_report.py",
+      "source_sha256": "793fb212dfbbc376600fecaec4c1d6fc8c07f6972df29a880484b963eee5181e",
+      "sha256": "793fb212dfbbc376600fecaec4c1d6fc8c07f6972df29a880484b963eee5181e",
+      "change": null
+    },
+    {
+      "path": "pipeline/qpm_v30_visual.py",
+      "source_name": "qpm_v30_visual.py",
+      "source_sha256": "3dfb8ae5ccfbd8a3ffa032999c09f33a40beb001c73094da72d18eec1bd9da1f",
+      "sha256": "3dfb8ae5ccfbd8a3ffa032999c09f33a40beb001c73094da72d18eec1bd9da1f",
+      "change": null
+    },
+    {
+      "path": "pipeline/qpm_waveform_deviation.py",
+      "source_name": "qpm_waveform_deviation.py",
+      "source_sha256": "4acad5ec15fb437c1cec2852cc923feb827d03f667a07f0f981b4f81620de3bb",
+      "sha256": "4acad5ec15fb437c1cec2852cc923feb827d03f667a07f0f981b4f81620de3bb",
+      "change": null
+    },
+    {
+      "path": "pipeline/qpm_waveform_reference.py",
+      "source_name": "qpm_waveform_reference.py",
+      "source_sha256": "ee48f3be9fb8e0febfac50b79b9e9453af6230ed33cc20b91ce51d148c91fe8e",
+      "sha256": "ee48f3be9fb8e0febfac50b79b9e9453af6230ed33cc20b91ce51d148c91fe8e",
+      "change": null
+    },
+    {
+      "path": "pipeline/qpm_waveform_reference_policy.json",
+      "source_name": "qpm_waveform_reference_policy.json",
+      "source_sha256": "cf212479d3391c8574a75ec0c11cc96a174d74e60f1060bcea92fd5fad0a9b25",
+      "sha256": "cf212479d3391c8574a75ec0c11cc96a174d74e60f1060bcea92fd5fad0a9b25",
+      "change": null
+    },
+    {
+      "path": "pipeline/qpm_weighted_deviation.py",
+      "source_name": "qpm_weighted_deviation.py",
+      "source_sha256": "de57972ede9f8e68965a726ab7e6c5d6b831103f98b165f27893ae3db9b35397",
+      "sha256": "de57972ede9f8e68965a726ab7e6c5d6b831103f98b165f27893ae3db9b35397",
+      "change": null
+    },
+    {
+      "path": "pipeline/reference_qualification_policy.json",
+      "source_name": "qpm_reference_qualification.py",
+      "source_sha256": "e50527e31d607cefea678d0dc70534415d199b2479d0319b3287641435d43ad2",
+      "sha256": "1bee743cdb34a9fafd5d5e2e8aacd1c0b0eb0bfccfb6cd3617edffe1610a3816",
+      "change": "derived policy or copy at runtime/repository path"
+    },
+    {
+      "path": "pipeline/retrain_qpm_volume_models.py",
+      "source_name": "retrain_qpm_volume_models.py",
+      "source_sha256": "5c0dcbbc47402085c74dfe3ff423621250f95d3c7ff01a972289cc1b3f1f5cf6",
+      "sha256": "5c0dcbbc47402085c74dfe3ff423621250f95d3c7ff01a972289cc1b3f1f5cf6",
+      "change": null
+    },
+    {
+      "path": "pipeline/run_manual_csa_plugin.py",
+      "source_name": "run_manual_csa_plugin.py",
+      "source_sha256": "657ef8f727a7625c3c92f7fb09afbcbcd198666c7703592d90602a60ab74eb38",
+      "sha256": "657ef8f727a7625c3c92f7fb09afbcbcd198666c7703592d90602a60ab74eb38",
+      "change": null
+    },
+    {
+      "path": "pipeline/train_all_qpm_volumes.py",
+      "source_name": "train_all_qpm_volumes.py",
+      "source_sha256": "61c8befda84af4d78898848f759e04887e43797cec3429a46674bf87fdbd6393",
+      "sha256": "61c8befda84af4d78898848f759e04887e43797cec3429a46674bf87fdbd6393",
+      "change": null
+    },
+    {
+      "path": "pipeline/train_expanded_csa_outcomes.py",
+      "source_name": "train_expanded_csa_outcomes.py",
+      "source_sha256": "a37e184f0065ea1d01d9daae41f1a8ed38d67bce30cd6e97a2f4053df8ffa8c4",
+      "sha256": "a37e184f0065ea1d01d9daae41f1a8ed38d67bce30cd6e97a2f4053df8ffa8c4",
+      "change": null
+    },
+    {
+      "path": "pipeline/train_multimodal_csa.py",
+      "source_name": "train_multimodal_csa.py",
+      "source_sha256": "b0277b9628817a1301c6a5e4bb06e054f9dc6f1abb049cc70698f76d40831c8e",
+      "sha256": "b0277b9628817a1301c6a5e4bb06e054f9dc6f1abb049cc70698f76d40831c8e",
+      "change": null
+    },
+    {
+      "path": "requirements.txt",
+      "source_name": "qpm_dropout_plugin_requirements.txt",
+      "source_sha256": "3777ee419086eef8b20db0623766c6f710dbb4795d7f7000737825e4f0af4bfa",
+      "sha256": "3777ee419086eef8b20db0623766c6f710dbb4795d7f7000737825e4f0af4bfa",
+      "change": "derived policy or copy at runtime/repository path"
+    },
+    {
+      "path": "tests/upstream/test_qpm_all_volume_inference.py",
+      "source_name": "test_qpm_all_volume_inference.py",
+      "source_sha256": "f48311ef6008fdd485e76c0e6cb26a11355c0f37a39461751b265c6f744803c7",
+      "sha256": "f48311ef6008fdd485e76c0e6cb26a11355c0f37a39461751b265c6f744803c7",
+      "change": null
+    },
+    {
+      "path": "tests/upstream/test_qpm_allocation_grouping.py",
+      "source_name": "test_qpm_allocation_grouping.py",
+      "source_sha256": "2d973e634eadae7b0ad501207b076f1cf9e4f459851d816399073a87eaf6d095",
+      "sha256": "2d973e634eadae7b0ad501207b076f1cf9e4f459851d816399073a87eaf6d095",
+      "change": null
+    },
+    {
+      "path": "tests/upstream/test_qpm_available_history.py",
+      "source_name": "test_qpm_available_history.py",
+      "source_sha256": "833e6a69a6cdb0d4a1d0647a2777695bc8f12eb70c53ce9f6b6403c13deff555",
+      "sha256": "833e6a69a6cdb0d4a1d0647a2777695bc8f12eb70c53ce9f6b6403c13deff555",
+      "change": null
+    },
+    {
+      "path": "tests/upstream/test_qpm_background_calibration.py",
+      "source_name": "test_qpm_background_calibration.py",
+      "source_sha256": "0d2482dfee2e31cd4564e40514adae7a488ab90b8b6ceebf7d93f1bd51ab41e8",
+      "sha256": "0d2482dfee2e31cd4564e40514adae7a488ab90b8b6ceebf7d93f1bd51ab41e8",
+      "change": null
+    },
+    {
+      "path": "tests/upstream/test_qpm_barcode_outcome_history.py",
+      "source_name": "test_qpm_barcode_outcome_history.py",
+      "source_sha256": "5c470d6f52b9091b9d577518f9fcdfe5f9af25ad07a703e43cdaefee91eb510d",
+      "sha256": "5c470d6f52b9091b9d577518f9fcdfe5f9af25ad07a703e43cdaefee91eb510d",
+      "change": null
+    },
+    {
+      "path": "tests/upstream/test_qpm_command_elapsed.py",
+      "source_name": "test_qpm_command_elapsed.py",
+      "source_sha256": "d60ce8d601a2f9a2303f5f9c5b008c1b521be1bea55c2a00bff6bc33cba4ec3a",
+      "sha256": "d60ce8d601a2f9a2303f5f9c5b008c1b521be1bea55c2a00bff6bc33cba4ec3a",
+      "change": null
+    },
+    {
+      "path": "tests/upstream/test_qpm_command_elapsed_scoring.py",
+      "source_name": "test_qpm_command_elapsed_scoring.py",
+      "source_sha256": "646a0111dbb1c35696cbb689d0481e13fa0da04bbd5d67c74d26155d167daf8d",
+      "sha256": "646a0111dbb1c35696cbb689d0481e13fa0da04bbd5d67c74d26155d167daf8d",
+      "change": null
+    },
+    {
+      "path": "tests/upstream/test_qpm_matched_evidence.py",
+      "source_name": "test_qpm_matched_evidence.py",
+      "source_sha256": "39327e5572c758f21029c33fe2711a7ff53d266256bfe94a21ecfa2be0961dbf",
+      "sha256": "39327e5572c758f21029c33fe2711a7ff53d266256bfe94a21ecfa2be0961dbf",
+      "change": null
+    },
+    {
+      "path": "tests/upstream/test_qpm_metric_peer_detail.py",
+      "source_name": "test_qpm_metric_peer_detail.py",
+      "source_sha256": "04996431b891f35cec88506ad8ef804180c0322fcb54e375b11e07a06414bf74",
+      "sha256": "04996431b891f35cec88506ad8ef804180c0322fcb54e375b11e07a06414bf74",
+      "change": null
+    },
+    {
+      "path": "tests/upstream/test_qpm_moderate_grouping.py",
+      "source_name": "test_qpm_moderate_grouping.py",
+      "source_sha256": "35ffe08cc9c50a6f192db1f0a390417a1d1660b750c24fbf6312e561e9cfbd1f",
+      "sha256": "35ffe08cc9c50a6f192db1f0a390417a1d1660b750c24fbf6312e561e9cfbd1f",
+      "change": null
+    },
+    {
+      "path": "tests/upstream/test_qpm_native_image_bank.py",
+      "source_name": "test_qpm_native_image_bank.py",
+      "source_sha256": "cc1404137a3dc045813087c46928bf428ebec4a4953334de078f8089c04c66f3",
+      "sha256": "cc1404137a3dc045813087c46928bf428ebec4a4953334de078f8089c04c66f3",
+      "change": null
+    },
+    {
+      "path": "tests/upstream/test_qpm_native_image_html.py",
+      "source_name": "test_qpm_native_image_html.py",
+      "source_sha256": "d09594bbfb672bc3b72f99323ceac1248cf9b38ad8de8181d8774e1f010b19ac",
+      "sha256": "d09594bbfb672bc3b72f99323ceac1248cf9b38ad8de8181d8774e1f010b19ac",
+      "change": null
+    },
+    {
+      "path": "tests/upstream/test_qpm_native_plugin_images.py",
+      "source_name": "test_qpm_native_plugin_images.py",
+      "source_sha256": "b1a96fa58f3dacc3e4f1a33bf9da3bbef4a0df94cf3958f1ec11ce8b52f10479",
+      "sha256": "b1a96fa58f3dacc3e4f1a33bf9da3bbef4a0df94cf3958f1ec11ce8b52f10479",
+      "change": null
+    },
+    {
+      "path": "tests/upstream/test_qpm_reference_performance_gate.py",
+      "source_name": "test_qpm_reference_performance_gate.py",
+      "source_sha256": "e5fd2e83bb85fb482a1c835913c4e76cb5d726693bc281826a299e76e76232c1",
+      "sha256": "e5fd2e83bb85fb482a1c835913c4e76cb5d726693bc281826a299e76e76232c1",
+      "change": null
+    },
+    {
+      "path": "tests/upstream/test_qpm_run_mode_policy.py",
+      "source_name": "test_qpm_run_mode_policy.py",
+      "source_sha256": "11dd5d4aa6827db54964123d0813909cc1d7a68b65a41a4eb4ec158ddac990ff",
+      "sha256": "11dd5d4aa6827db54964123d0813909cc1d7a68b65a41a4eb4ec158ddac990ff",
+      "change": null
+    },
+    {
+      "path": "tests/upstream/test_qpm_sparse_display.py",
+      "source_name": "test_qpm_sparse_display.py",
+      "source_sha256": "1407a1777e4131b4961f4276e1041b91c7a0eb99d5530ed8c45865477fcf46b2",
+      "sha256": "1407a1777e4131b4961f4276e1041b91c7a0eb99d5530ed8c45865477fcf46b2",
+      "change": null
+    },
+    {
+      "path": "tests/upstream/test_qpm_v30_ranking.py",
+      "source_name": "test_qpm_v30_ranking.py",
+      "source_sha256": "721ce62389a0ac89c3c7f1c089af705d678dcfe57e2b15a584fbc5f96e5bab04",
+      "sha256": "721ce62389a0ac89c3c7f1c089af705d678dcfe57e2b15a584fbc5f96e5bab04",
+      "change": null
+    },
+    {
+      "path": "tests/upstream/test_qpm_weighted_deviation.py",
+      "source_name": "test_qpm_weighted_deviation.py",
+      "source_sha256": "8d19e39e529a75db9c5ad9e3e177d25fad5aa24149c9c4bbb6fca5434fb657f2",
+      "sha256": "8d19e39e529a75db9c5ad9e3e177d25fad5aa24149c9c4bbb6fca5434fb657f2",
+      "change": null
+    },
+    {
+      "path": "tests/upstream/validate_qpm_cross_instrument_reference.py",
+      "source_name": "validate_qpm_cross_instrument_reference.py",
+      "source_sha256": "723974a23c3d2ed1e6e70fb199accaefdc33bee65305d47443d683eec615785a",
+      "sha256": "723974a23c3d2ed1e6e70fb199accaefdc33bee65305d47443d683eec615785a",
+      "change": null
+    }
+  ]
+}

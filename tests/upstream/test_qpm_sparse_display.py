@@ -146,11 +146,11 @@ class SparseCurveAvailabilityTests(unittest.TestCase):
 
 
 class SparseDisplaySelectionTests(unittest.TestCase):
-    def test_empty_enriched_schema_still_has_five_explicit_unavailable_slots(self):
+    def test_empty_enriched_schema_has_no_padded_evidence_slots(self):
         tests = display_internal_tests(pd.DataFrame(), pd.DataFrame())
         self.assertEqual(_display_rows(tests,pd.DataFrame(),"within_run"),[])
         slots = display_slots(tests,{})
-        self.assertEqual(len(slots),15)
+        self.assertEqual(len(slots),0)
         self.assertFalse(slots.available.any())
 
     def groups(self):
@@ -166,14 +166,17 @@ class SparseDisplaySelectionTests(unittest.TestCase):
         self.assertEqual(len(rows),5)
         self.assertEqual(rows[0].first_operation_index,10)
         self.assertEqual([r.first_operation_index for r in rows],sorted(r.first_operation_index for r in rows))
-        self.assertTrue(all(r.evidence_role=="descriptive_insufficient_replication" for r in rows))
+        self.assertTrue(all(r.evidence_role=="insufficient_replication" for r in rows))
+        self.assertEqual(rows[0].descriptive_selection_role, "strongest_descriptive_difference")
         self.assertTrue(result.evidence_role.eq("insufficient_replication").all())
         slots=display_slots(result,{})
         shown=slots[slots.baseline_id.eq("within_run") & slots.available]
         self.assertEqual(len(shown),5)
         self.assertTrue(shown.curve_descriptive_only.all())
         self.assertTrue(shown.interpretation.eq("illustrative_not_support").all())
-        for mode in MODES:self.assertEqual(slots.loc[slots.baseline_id.eq(mode),"slot"].tolist(),[1,2,3,4,5])
+        for mode in MODES:
+            self.assertEqual(slots.loc[slots.baseline_id.eq(mode),"slot"].tolist(),
+                             [1,2,3,4,5] if mode == "within_run" else [])
 
     def test_qualified_chain_is_unchanged_and_not_padded_with_sparse_rows(self):
         pairs=[example(group="sparse",index=1),
@@ -183,8 +186,8 @@ class SparseDisplaySelectionTests(unittest.TestCase):
         mapped=pd.concat([p[1] for p in pairs],ignore_index=True)
         result=display_internal_tests(tests,mapped)
         rows=_display_rows(result,pd.DataFrame(),"within_run")
-        self.assertEqual([r.group_id for r in rows],["initial","support"])
-        self.assertEqual([r.evidence_role for r in rows],["initial_candidate","downstream_support"])
+        self.assertEqual([r.group_id for r in rows],["sparse","initial","support"])
+        self.assertEqual([r.evidence_role for r in rows],["insufficient_replication","initial_candidate","downstream_support"])
 
     def test_one_survivor_has_individual_curves_and_medians_but_no_range_band(self):
         tests,mapped=example(survivors=1)
@@ -195,7 +198,7 @@ class SparseDisplaySelectionTests(unittest.TestCase):
         _waveform(ax,row,"within_run",mapped,PALETTE,0)
         self.assertEqual(len(ax.lines),4)
         self.assertEqual(len(ax.collections),0)
-        self.assertIn("Descriptive only",ax.get_title(loc="left"))
+        self.assertIn("strongest descriptive difference",ax.get_title(loc="left"))
         labels=[t.get_text() for t in ax.texts]
         self.assertTrue(any("AUC / p / BH q not evaluated" in text for text in labels))
         self.assertTrue(any("1 affected / 1 surviving" in text for text in labels))

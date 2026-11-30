@@ -127,7 +127,7 @@ def load_outcome_table(project: Path, policy: dict) -> pd.DataFrame:
         raw.loc[known_absent] = 0
         table[f"{material}_barcode_count"] = raw.map(normalize)
     from qpm_reference_qualification import load_reference_qualification
-    qualification, _ = load_reference_qualification(project)
+    qualification, _ = load_reference_qualification(project, policy.get("reference_qualification_overrides"))
     table = table.drop(columns=["reference_eligible", "qualification_reasons", "evaluated_lane_count"], errors="ignore")
     table = table.merge(qualification[["observation_id", "reference_eligible", "qualification_reasons", "evaluated_lane_count"]],
                         on="observation_id", how="left", validate="one_to_one")
@@ -243,8 +243,11 @@ def benchmark_table(table: pd.DataFrame, target_id: str, policy: dict) -> tuple[
     return pd.DataFrame(summaries), audit.reset_index(drop=True), context, metadata
 
 
-def build_outcome_benchmark(project: Path, target_id: str, overrides: dict | None = None):
+def build_outcome_benchmark(project: Path, target_id: str, overrides: dict | None = None,
+                            *, reference_qualification_overrides: dict | None = None):
     policy = load_policy(project, overrides)
+    if reference_qualification_overrides is not None:
+        policy["reference_qualification_overrides"] = reference_qualification_overrides
     result = benchmark_table(load_outcome_table(project, policy), target_id, policy)
     inputs = [project / "csa_ml_dataset.parquet",
               project / "qpm_failure_examples" / "dna_rna_balance_by_run.csv",

@@ -20,7 +20,7 @@ import numpy as np
 import pandas as pd
 import pyarrow.parquet as pq
 
-VERSION = "manual-csa-plugin-replay-1.0.6-qualified-reference"
+VERSION = "manual-csa-plugin-replay-1.0.7-command-elapsed"
 
 
 def digest(path):
@@ -331,11 +331,18 @@ def prepare_cases(baseline, out):
         for name in ["qpm_trace_quality.parquet", "qpm_trace_quality_manifest.json"]:
             if (baseline / name).exists():
                 shutil.copy2(baseline / name, project / name)
+        from qpm_command_elapsed import CACHE_NAME as ELAPSED_CACHE, MANIFEST_NAME as ELAPSED_MANIFEST
+        for name in [ELAPSED_CACHE, ELAPSED_MANIFEST]:
+            if (baseline / name).is_file():
+                shutil.copy2(baseline / name, project / name)
         for name in ["outcome_reference_policy.json","qpm_waveform_reference_policy.json","qpm_dropout_plugin_config.json"]:
             shutil.copy2(baseline/name,project/name)
         qualification_policy = baseline / "reference_qualification_policy.json"
         if qualification_policy.is_file():
             shutil.copy2(qualification_policy, project / qualification_policy.name)
+        for name in ["known_low_performance_runs.csv", "known_low_performance_runs_manifest.json"]:
+            if (baseline / name).is_file():
+                shutil.copy2(baseline / name, project / name)
         volume_registry = baseline / "qpm_nominal_volume_model.json"
         if volume_registry.is_file():
             shutil.copy2(volume_registry, project / volume_registry.name)
@@ -385,6 +392,10 @@ def prepare_cases(baseline, out):
                                   "mtime_ns":Path(r["manifest"]["local_path"]).stat().st_mtime_ns,"status":"parsed","operations":len(r["context"])})
         cache["operations"]=len(case_context)+len(r["context"])
         (project / "qpm_physical_operation_context_manifest.json").write_text(json.dumps(cache,indent=2))
+        # Work only on this isolated copy. Retain compatible bank timing and
+        # add the new target's matched command/reply intervals from its CSA.
+        from qpm_command_elapsed import ensure_target_command_elapsed_cache
+        ensure_target_command_elapsed_cache(project, archive_ids={aid}, workers=2)
         cfg=json.loads((project / "qpm_dropout_plugin_config.json").read_text())
         if r["row"]["analysis_lane_scope"] == "combined_multilane":
             cfg.setdefault("outcome_reference_policy_overrides",{})["extra_match_columns"]=["analysis_lane_scope"]
@@ -403,6 +414,43 @@ def prepare_cases(baseline, out):
     (out / "cases.json").write_text(json.dumps(case_rows,indent=2))
 
 
+def original_image_cache_valid(report, expected_manifest_sha=None):
+    """A standalone case is not reusable if a linked original is missing or replaced."""
+    try:
+        report = Path(report).resolve()
+        compact = json.loads((report / "qpm_compact_manifest.json").read_text())
+        local = compact["original_plugin_images"]
+        if "low" not in compact["branches"]:
+            return local is None
+        data = json.loads((report / "qpm_top10_plugin_metrics.json").read_text())
+        expected = {r["feature"] for r in data["rows"] if r["status"] == "compared" and
+                    r["flag"] in ("below range", "above range")}
+        if not expected:
+            return local is None
+        if local != "qpm_original_plugin_images.json":
+            return False
+        if expected_manifest_sha is not None and digest(report / local) != expected_manifest_sha:
+            return False
+        gallery = json.loads((report / local).read_text())
+        if gallery["observation_id"] != compact["observation_id"] or set(gallery["features"]) != expected:
+            return False
+        seen = set()
+        for item in gallery["features"].values():
+            for role in ("target","peer"):
+                for image in (item.get(role) or {}).get("images", ()):
+                    path = (report / image["href"]).resolve()
+                    if (path.parent != report / "original_images" or path.stem != image["sha256"] or
+                        not re.fullmatch(r"[0-9a-f]{64}",path.stem) or not path.is_file()):
+                        return False
+                    if path not in seen:
+                        if digest(path) != image["sha256"]:
+                            return False
+                        seen.add(path)
+        return True
+    except (OSError,ValueError,KeyError,TypeError):
+        return False
+
+
 def report_cache_matches(log, row, config, report):
     """A cached pre-update report must not hide newly required comparators."""
     from qpm_dropout_plugin import VERSION as PLUGIN_VERSION
@@ -416,7 +464,11 @@ def report_cache_matches(log, row, config, report):
         return False
     hashes = log.get("code_sha256", {})
     if not {"qpm_baseline_comparison.py", "qpm_trace_quality.py", "qpm_reference_qualification.py", "qpm_run_metadata.py",
-            "csa_low_performance_diagnostics.py", "qpm_same_run_curves.py"} <= set(hashes):
+            "csa_low_performance_diagnostics.py", "qpm_same_run_curves.py", "qpm_command_elapsed.py",
+            "qpm_elapsed_comparison.py", "qpm_compact_graphics.py", "qpm_compact_fleet_evidence.py",
+            "qpm_compact_fleet_report.py", "qpm_compact_fleet_layout.html",
+            "qpm_v30_metrics.py", "qpm_metric_peer_detail.py", "qpm_native_image_bank.py",
+            "qpm_native_plugin_images.py", "qpm_native_image_html.py"} <= set(hashes):
         return False
     code_root = Path(__file__).resolve().parent
     if any(not (code_root / name).is_file() or digest(code_root / name) != value
@@ -434,13 +486,20 @@ def report_cache_matches(log, row, config, report):
         return False
     for filename in ["qpm_baseline_comparison_summary.csv", "qpm_baseline_comparison_manifest.json",
                      "qpm_baseline_comparison.png", "qpm_baseline_comparison.pdf", "qpm_baseline_comparison.svg",
-                     "qpm_dropout_report.html", "qpm_excluded_traces.csv",
+                     "qpm_dropout_report.html", "qpm_compact_manifest.json", "qpm_compact_evidence.svg",
+                     "qpm_compact_evidence_statistics.csv", "qpm_excluded_traces.csv",
                      "qpm_trace_quality_manifest.json", "qpm_displayed_evidence.csv", "run_metadata.json",
+                     "qpm_command_elapsed_target.csv", "qpm_command_elapsed_audit.json",
                      "csa_low_performance_manifest.json", "diagnostic_workflow.json",
                      "qpm_same_run_curve_manifest.json", "qpm_same_run_curves.html",
                      "qpm_same_run_curve_fragment.html", "qpm_same_run_curves.csv", "qpm_same_run_curve_coverage.csv"]:
         if not (report / filename).is_file():
             return False
+    if (log.get("compact_report", {}).get("original_plugin_images") and
+        not log.get("original_plugin_images_manifest_sha256")):
+        return False
+    if not original_image_cache_valid(report, log.get("original_plugin_images_manifest_sha256")):
+        return False
     from csa_low_performance_diagnostics import cache_artifacts_valid
     if not cache_artifacts_valid(report / "csa_low_performance_manifest.json"):
         return False
@@ -451,9 +510,26 @@ def report_cache_matches(log, row, config, report):
         return False
     inputs = log.get("outcome_reference", {}).get("input_and_code_sha256", {})
     project = Path(row["project"])
-    from qpm_reference_qualification import load_reference_qualification
-    _, qualification = load_reference_qualification(project)
+    from qpm_command_elapsed import CACHE_NAME as ELAPSED_CACHE, MANIFEST_NAME as ELAPSED_MANIFEST
+    recorded_elapsed = log.get("relative_command_elapsed", {}).get("source", {})
+    elapsed_cache, elapsed_manifest = project / ELAPSED_CACHE, project / ELAPSED_MANIFEST
+    if elapsed_cache.is_file():
+        if recorded_elapsed.get("cache_sha256") != digest(elapsed_cache):
+            return False
+    elif recorded_elapsed.get("cache_sha256"):
+        return False
+    if elapsed_manifest.is_file():
+        current_elapsed = json.loads(elapsed_manifest.read_text())
+        if recorded_elapsed.get("parser_code_sha256") != current_elapsed.get("parser_code_sha256"):
+            return False
+    from qpm_grouping_runtime import load_runtime_qualification
+    _, qualification = load_runtime_qualification(project, config)
     if log.get("reference_qualification", {}).get("policy_sha256") != qualification["policy_sha256"]:
+        return False
+    current_gate = qualification.get("recorded_low_performance_gate", {})
+    recorded_gate = log.get("reference_qualification", {}).get("recorded_low_performance_gate", {})
+    if any(current_gate.get(key) != recorded_gate.get(key)
+           for key in ["applied", "csv_sha256", "manifest_sha256"]):
         return False
     volume_registry = project / "qpm_nominal_volume_model.json"
     recorded_registry = log.get("volume_proxy", {}).get("registry_sha256")
@@ -469,13 +545,22 @@ def report_cache_matches(log, row, config, report):
     return True
 
 
-def run_reports(out):
+def manual_report_policy(row, config, override=None):
+    """Never overwrite a verified-only manual report with an assumption analysis."""
+    from qpm_background_calibration import check_pooled_sensor_policy
+    policy = check_pooled_sensor_policy(override if override is not None else config.get('pooled_sensor_comparability_policy','verified_only'))
+    report = Path(row['report_dir'])
+    if policy == 'assume_comparable':
+        report = report.with_name(report.name + '_assumed_comparable')
+    return report, {**config, 'pooled_sensor_comparability_policy': policy}
+
+
+def run_reports(out, pooled_sensor_comparability_policy=None):
     from qpm_dropout_plugin import run_plugin,load_config
     rows=json.loads((out / "cases.json").read_text())
     logs=[]
     for row in rows:
-        report=Path(row["report_dir"])
-        config=load_config(Path(row["config"]))
+        report,config=manual_report_policy(row,load_config(Path(row["config"])),pooled_sensor_comparability_policy)
         log=None
         if (report / "plugin_run_log.json").exists():
             candidate=json.loads((report / "plugin_run_log.json").read_text())
@@ -486,9 +571,10 @@ def run_reports(out):
         if log is None:
             print(f"Running current plugin for {row['hostname']} / {row['observation_id']}",flush=True)
             log=run_plugin(Path(row["project"]),row["observation_id"],report,config)
-        logs.append({"observation_id":row["observation_id"],"report":log["outputs"]["report"],"branch":log["report_branch"],"warnings":log["warnings"]})
+        logs.append({"observation_id":row["observation_id"],"report":log["outputs"]["report"],"branch":log["report_branch"],"warnings":log["warnings"],"pooled_sensor_comparability_policy":config['pooled_sensor_comparability_policy']})
         print(f"Report complete: {log['report_branch']}",flush=True)
-    (out / "replay_report_index.json").write_text(json.dumps(logs,indent=2))
+    conditional = pooled_sensor_comparability_policy == 'assume_comparable' or any(r['pooled_sensor_comparability_policy']=='assume_comparable' for r in logs)
+    (out / ('replay_report_index_assumed_comparable.json' if conditional else 'replay_report_index.json')).write_text(json.dumps(logs,indent=2))
 
 
 def main():
@@ -497,6 +583,8 @@ def main():
     p.add_argument("--out",type=Path,required=True)
     p.add_argument("--stage",choices=["inspect","prepare","reports","all"],default="inspect")
     p.add_argument("--baseline",type=Path,default=Path(__file__).resolve().parent)
+    p.add_argument('--pooled-sensor-comparability-policy', choices=('verified_only','assume_comparable'),
+                   help='For reports only: explicitly assume comparability of raw sensor amplitudes across instruments; does not verify instrument calibration.')
     args=p.parse_args()
     if not (args.out / "input_bundles.json").exists():
         unpack_inputs(args.input_dir,args.out)
@@ -505,7 +593,7 @@ def main():
     if args.stage in {"prepare","all"}:
         prepare_cases(args.baseline,args.out)
     if args.stage in {"reports","all"}:
-        run_reports(args.out)
+        run_reports(args.out,args.pooled_sensor_comparability_policy)
 
 
 if __name__ == "__main__":

@@ -1,306 +1,133 @@
-# QPM Sentinel
+# QPM Sentinel for Genexus
 
-### From hidden signals to explainable sequencing diagnostics
+**v0.34.1 · Private/internal research and engineering prototype**
 
-QPM Sentinel turns Genexus Customer Support Archives (CSAs) into auditable,
-barcode-aware troubleshooting reports. It connects **Qualitative Pipetting
-Monitoring (QPM)** waveforms, workflow steps, sequencing outcomes and selected
-CSA diagnostics—without automatically changing instrument settings.
+A sequencing run can pass its total-read target while individual barcodes lose most of their reads. Another run can produce too few reads even though its barcode yields are balanced. QPM Sentinel investigates these as **two different problems**.
 
-**Private/internal research and engineering prototype · plugin snapshot 0.18.0**
+Qualitative Pipetting Monitoring (QPM) records aspiration and dispense waveforms across thousands of workflow operations. Sentinel connects those debug-log traces to barcode paths, sequencing outcomes and plugin measurements in a Genexus Customer Support Archive (CSA). The result is a local HTML report that shows **what differed, when it first appeared in the available data, and what evidence supports or weakens that lead**. It does not change instrument settings or establish root cause.
 
-This portable source package passed **338 automated software tests**. See
-[`validation/tests.json`](validation/tests.json) and the documented
-[source-snapshot adjustments](docs/source_snapshot_manifest.json). Tests are not
-validation of diagnostic sensitivity, actual delivered volume or clinical use.
+[See the features](#visual-guide) · [Try the synthetic demo](#quick-start-no-csa-required) · [Read a report](#how-to-read-a-report) · [See the results](#what-the-studies-found) · [Run on an approved CSA](docs/usage.md)
 
-> Diagnostic evidence is not a confirmed root cause. Nominal-volume recognition
-> is not measured delivered volume. Same-run outcome modeling is not next-run
-> forecasting. This is not a validated clinical decision-support product.
+## What changed since v0.18?
 
-## Why this matters
+| When investigating… | What the current report adds |
+| --- | --- |
+| **Barcode dropout or imbalance** | The screen can detect a low-yield group even when it contains most of the barcodes. It separates low-yield from overrepresented candidates, then maps affected and comparison paths to workflow operations. |
+| **An unusual QPM waveform** | See the waveform difference **D** and how far it exceeds its matched background **E**. Switch between independently ranked leads and the **same target operation** across comparison views. Earliest observed, first statistically supported, highest-ranked and later supporting events are distinguished. |
+| **Low reads without a barcode flag** | Review both the historical **QPM** comparison and the **top 10 CSA plugin metrics** from the total-read model. The list reflects global model importance; the target measurements and prior-good-run ranges are specific to the case. Missing metrics aren't counted as normal. |
+| **An out-of-range image metric — new in v0.34.1** | Open the **original plugin images** that contributed to the measurement and, when verified, the same scientific view from one matched prior good run. The numerical peer distribution remains available separately. |
 
-- QPM data is buried across thousands of debug-log steps—hard to access,
-  interpret and use.
-- Barcode dropout, imbalance and low-read runs can remain unresolved after
-  routine review, wasting samples and investigation time.
-- One evidence-linked report makes these signals accessible beyond specialists
-  who manually inspect instrument logs.
+## Visual guide
 
-## What it does
+The next two figures illustrate how to read the evidence. All barcode yields, waveforms and metric values in **these two examples** are synthetic; neither figure is a screenshot from a customer run.
 
-| Investigation | Evidence used | Report output |
-|---|---|---|
-| Apparent barcode dropout / imbalance | Material-aware barcode outcomes and mapped QPM paths | Affected versus surviving curves, earliest **covered/qualifying** evidence and later supporting events |
-| Low sequencing performance | QPM plus guarded CSA metric comparisons and frozen model rankings | Separate QPM and low-read metric sections, including unresolved or counter-evidence |
-| Supported volume-recognition tasks | Quality-cleared waveforms and verified command context | Nominal/programmed-volume resemblance, **not** a calibrated transfer measurement |
+### Barcode imbalance: follow the affected path
 
-The report exposes **same-run**, **same-instrument historical** and
-**cross-instrument historical** comparisons separately. Sparse same-run curves
-remain visible but descriptive. A missing reference or metric is not silently
-treated as normal.
+![Synthetic DNA barcode 2 yields 0.35 million reads versus 7.3–7.8 million in three comparison paths. Its aspiration dips farther and its later dispense peaks higher than the comparison median.](docs/assets/barcode_walkthrough.png)
 
-## Major results
+A visible waveform difference can guide inspection even when only one barcode is affected. With a single affected path, the comparison is descriptive: it does not establish that an operation caused the imbalance.
 
-These are frozen retrospective study results—not new experiments run during
-repository packaging. Cohorts differ by task; the counts below are not all
-training-set sizes.
+### Low reads: check pipetting and plugin metrics separately
 
-### 1. A fleet-scale archive and reporting workflow
+![Synthetic GX8 lane with 18 million reads against a 25 million minimum. One dispense stays inside its prior QPM band, while RawTrace image-entropy spread is 0.360 bits, below the 20-peer range of 0.397–0.443.](docs/assets/low_read_walkthrough.png)
 
-| Measure | Result |
-|---|---:|
-| CSA archive entries screened | 2,630 |
-| Independent physical runs in the screened cohort | 1,789 |
-| Instruments in the screened cohort | 43 |
-| Physical runs with at least one screening flag | 637 |
-| Completed QPM scope reports in the frozen cohort batch | 763 |
-| Processing failures in that batch | 0 |
-| Outcome-qualified reference-source physical runs | 916 |
-| Physical runs supplying usable QPM reference traces | 910 across 40 instruments |
+The illustrated dispense is not flagged; that does **not** clear other pipetting operations. The out-of-range RawTrace metric is the lead to inspect here. For an eligible flagged image metric, the report links the contributing **original target and matched peer images** when verified. A native numeric field has no equivalent image to open.
 
-![Screened cohort, reference pool and reporting coverage](docs/assets/cohort_overview.png)
+[Reproduce the barcode figure](docs/figures/render_barcode_walkthrough.py) · [Reproduce the low-read figure](docs/figures/render_low_read_walkthrough.py)
 
-**Scope matters:** 37 archive entries were unparsed. A physical run can have
-multiple analyzed lane scopes. Zero processing failures does not mean zero
-diagnostic errors. Reference qualification is not certification of fault-free
-operation. The 763-report batch predates 0.18.0; that release regenerated three
-selected examples, not the entire cohort.
+## Quick start: no CSA required
 
-### 2. Retrospective outcome models beat the median baseline
-
-Leave-one-instrument-out **Elastic Net** results:
-
-| Outcome / MAE ↓ | Median baseline | Context only | Full diagnostic model |
-|---|---:|---:|---:|
-| Total reads, million reads | 27.45 | 11.53 | **10.64** |
-| Mean raw read length, bp | 32.54 | 17.06 | **14.56** |
-
-![Held-out-instrument outcome-model comparison](docs/assets/outcome_models.png)
-
-The harder comparison is against context alone: the full model reduced MAE by
-approximately **7.7% for reads** and **14.6% for read length**. Context explains
-much of the apparent gain over a simple median baseline. These held-out results
-cover 1,665 read-count and 1,663 read-length physical runs across **42**
-instruments; they use context and during/post-run diagnostics from the same run.
-Raw read accuracy could not be validated because labels were insufficient.
-
-### 3. QPM waveforms recognize programmed-volume signatures
-
-Six PIP2 tasks compare aspiration and dispense for liquid classes 49, 55 and 61.
-Each task uses five nominal volume levels, 450 physical runs and 43 instruments.
-
-![Unseen-instrument nominal-volume classification benchmark](docs/assets/qpm_volume_models.png)
-
-The heatmap shows **balanced classification accuracy**, not actual delivered-volume
-accuracy. Row labels list the commanded volume classes. A separate all-operation,
-run-balanced regression benchmark achieved **12.18 µL nominal-volume MAE** and
-**52.8% within ±10% of the programmed volume** with Extra Trees on unseen
-instruments. Those are different tasks and denominators; do not combine them
-into one accuracy claim. MAE has units: **accuracy is not `1 − MAE`**.
-
-Independent volume metrology is still needed before claiming an actual
-aspiration/dispense deficit or excess.
-
-### 4. Model contributors prioritize review—not causal verdicts
-
-![Held-out total-read feature sensitivity, grouped by source](docs/assets/diagnostic_features.png)
-
-RawTrace image descriptors, chip-diagnostic descriptors and run context can
-prioritize investigation. Importance is held-out prediction-error increase
-after shuffling—not reads lost, a local attribution or an experimentally
-established effect. Correlated features can share or mask importance.
-
-RawTrace image summaries are **rendered-image proxies**, not calibrated physical
-signal or chemistry measurements. Ambiguous pixel-count/geometry proxies are
-not interpreted as loading or chip-health percentages. TrueLoading and other
-quarantined feature families must not be revived as validated causal drivers.
-No reliable tunable pre-run setting or vacuum/pipette setpoint effect has been
-established.
-
-### What did not work reliably
-
-A separate six-instrument, 312-run next-run forecasting study did **not**
-establish reliable added forecasting value from broad prior-CSA features beyond
-recent outcomes. This is a limitation of the tested experiment, not proof that
-prognostic signals cannot exist. Do not present retrospective diagnostic models
-as validated future-run predictors.
-
-### Barcode-aware localization: one deidentified example
-
-An examined DNA-only run contained **11 apparent dropouts, one imbalance and
-12 surviving paths**. The earliest qualifying 20 µL reaction-well-to-barcode
-aspiration separated affected and surviving waveforms; a later 25 µL recovery
-aspiration supplied supporting evidence.
-
-![Deidentified within-run barcode and workflow example](docs/assets/barcode_workflow_example.png)
-
-Within-run, outcome-conditioned separation AUC was **1.00** and **0.96** at those
-two steps. This is **not held-out diagnostic sensitivity** or proof of transfer
-failure. The earliest qualifying group is not necessarily the first abnormal
-operation. The plot shows only group medians/IQR and class counts—no individual
-barcode, instrument or run identifiers. Its measured QPM summaries must not be
-confused with independently measured delivered volume.
-
-Aggregate numbers and the portable figure renderer are in
-[`docs/data/`](docs/data/) and [`tools/render_results.py`](tools/render_results.py).
-See the [model card](docs/model_card.md) for interpretation boundaries.
-The [data contract](docs/data_contract.md) describes source fields and units.
-
-## How it works
-
-```mermaid
-flowchart TD
-    A[CSA archive or prepared project] --> B[Parse outcomes, workflow and QPM]
-    B --> C{Material-aware outcome screening}
-    C -->|Barcode dropout / imbalance| D[Map affected and surviving sample paths]
-    C -->|Low-read scope| E[QPM plus guarded CSA metric review]
-    D --> F[Three separate comparison views]
-    E --> F
-    F --> G[Same run: descriptive or statistically eligible]
-    F --> H[Same instrument: compatible history]
-    F --> I[Other instruments: compatible history]
-    G --> J[Coverage-aware evidence selection]
-    H --> J
-    I --> J
-    J --> K[Local HTML report and audit tables]
-```
-
-Historical waveform references match the **physical operation definition**,
-including liquid class, programmed volume, container/deck geometry, command
-settings and pipette. Additional matching applies where required, including
-chip-coupler contexts. A matching operation index alone is not sufficient.
-Each operation requires its own compatible reference subset; eight qualifying
-runs somewhere in the bank do not make every operation scorable.
-
-## Quick start: no CSA or production assets needed
-
-Tested with Python **3.11.16** on Linux. Dependency pins capture the tested
-environment; use your organization's approved package index if required.
+From the repository root, with Python 3.11 on Linux:
 
 ```bash
 python -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
-
-python examples/run_synthetic_demo.py --output outputs/demo
-python tools/run_tests.py
-python tools/render_results.py
+python examples/synthetic_deviation.py
 ```
 
-Open the HTML file printed by the demo. The demo uses the actual diagnostic
-core with **explicitly synthetic** inputs. It checks software behavior; it does
-not reproduce clinical outcomes, train a volume model or validate diagnostic
-accuracy. The repository's real aggregate-result figures are separate from
-that synthetic demonstration.
+The [demo](examples/synthetic_deviation.py) prints scores for two **invented** traces using the real waveform scorer. A trace identical to its template gives **D = 0.00**; increasing its excursion gives **D = 4.39, E = 6.61**, with amplitude the largest contributor. Neither trace has command/reply timestamps, so timing is omitted rather than treated as zero. The demo prints JSON; it does not generate a case report or measure a delivered volume.
 
-## Run on your own approved CSA data
+## How to read a report
 
-Place data outside the tracked source tree. Full historical-reference and
-registered-model functionality requires the separately managed private assets
-described in [the artifact guide](docs/private_assets.md).
-
-### Existing prepared project / reference snapshot
-
-```bash
-python pipeline/qpm_dropout_plugin.py \
-  --project /path/to/approved/project \
-  --observation-id YOUR_OBSERVATION_ID \
-  --config configs/qpm_dropout_plugin_config.json \
-  --output-dir outputs/my_run
+```mermaid
+flowchart LR
+    A["CSA: barcode yields, QPM and plugin results"] --> B["Screen barcode balance and read yield"]
+    B -->|Barcode flag| C["Map affected and comparison paths"]
+    C --> D["Compare within the run and against prior good runs"]
+    B -->|Low performance| E["Compare QPM operations with history"]
+    B -->|Low performance| F["Compare top 10 CSA metrics with prior good runs"]
+    D --> G["Report: waveforms, coverage and supporting evidence"]
+    E --> G
+    F --> G
 ```
 
-Use exactly one selector: `--observation-id`, `--archive-id` or `--run-name`.
-An absent reference remains unresolved; the software must not fabricate one.
+**1. Start with the outcome.** Barcode bars use a linear read scale. DNA and RNA are screened separately; controls are excluded from grouping. Where expected allocation is unknown, a split is **relative imbalance**, not proof of unintended sample loss. Barcode-specific QPM analysis runs only for verified `sampleToReport` workflows. Low-performance analysis can run separately, including for `libraryToReport`.
 
-### New archives in a local folder
+For reads, distinguish **below the chip/lane minimum** from **low relative to matched peers**. The project screening minima are **12.5M per analyzed lane for GX5**, **25M for GX7/GX8**, and **50M for GX9**. They are not manufacturer acceptance specifications. A run can pass the absolute minimum and still be flagged relative to peers.
 
-```bash
-python pipeline/run_manual_csa_plugin.py \
-  --input-dir /path/to/approved/csa_folder \
-  --baseline /path/to/approved/reference_snapshot \
-  --out outputs/manual_replay \
-  --stage all
-```
+**2. Compare the waveforms.** Each view answers a different question:
 
-The manual runner processes local inputs; the demo does not require instrument
-connectivity. Read-only instrument collection is a separate, optional workflow.
-See [usage](docs/usage.md) for collection, parsing, model training and reporting
-entry points.
+| View | Comparison | What to watch for |
+| --- | --- | --- |
+| **Same run** | Affected versus surviving/comparison barcode paths at a mapped operation group | A single affected path can still be plotted. Same-run AUC and permutation inference require at least three independent paths per group; retries don't add replication. |
+| **Same instrument** | Target operation versus compatible operations from earlier good runs on this instrument | Match operation type, liquid class, volume, pipette, geometry and command settings—not the operation number alone. |
+| **All instruments** | Target versus a pooled, compatible good-run history **including** the target instrument when eligible | This pool overlaps the same-instrument pool. Agreement is useful but is not independent confirmation. |
 
-## Screening and statistical guardrails
+Historical waveform references can be displayed from **one compatible prior physical run**. That does not make a percentile or statistical test reliable: check the counts, calibration status and missing evidence on each card. Historical **outcome** comparisons have a separate default minimum of **eight** compatible prior physical runs. Traces marked `Er72` are excluded from scoring and evidence selection.
 
-- DNA and RNA are screened separately, excluding identified controls. Missing
-  barcode outcomes remain unresolved, not zero or normal.
-- The user-defined read criteria are **12.5M per analyzed lane for GX5**, **25M
-  for GX7/GX8**, and **50M for GX9**, multiplied by the relevant analyzed lane
-  count. These are project screening criteria—not manufacturer acceptance limits.
-- Same-run inferential comparisons require at least three independent affected
-  and three surviving paths. One-versus-many curves may be shown descriptively;
-  retries do not create independent biological replication.
-- Historical comparisons require at least eight compatible independent physical
-  runs, not eight repeated events. Same-instrument and cross-instrument results
-  stay separate; coverage and exclusions are reported.
-- Er72 traces are excluded from waveform scoring and evidence selection.
-- Sibling lanes/reanalyses stay in the same validation group. Training-fold
-  preprocessing and selection prevent target-based cross-validation leakage.
-- “Earliest” means earliest **covered/qualifying** evidence under the applicable
-  rule—not necessarily the first abnormal operation or causal origin.
-- No report changes instrument, liquid-transfer, assay or analysis settings.
+**3. Separate magnitude, unusualness and statistical support.** **D** combines amplitude, contour shape, verified command-to-reply elapsed time and localized differences over the available components. **E = 1** is the matched background's empirical 95th percentile, not a p-value. The shortlist requires **D ≥ 1 and E > 1**; within each evidence tier, the report averages the D and E **ranks**, not their raw values. A supported finding also needs adjusted **p ≤ 0.05**. If the background is unavailable, D can still be shown separately. The report does not force five findings.
 
-## Repository contents
+In **Independent discovery**, each view can select a different operation. Use **Matched event** to compare the same target operation across views. “Earliest” means the first *covered* operation meeting the stated rule—not necessarily the start of the failure.
 
-```text
-qpm-sentinel/
-├── README.md
-├── pipeline/              # Runtime, parsing, reference and training modules
-├── configs/               # Portable example policies; no instrument credentials
-├── examples/              # Synthetic, offline diagnostic demonstration
-├── tests/                 # Packaged regression/unit tests
-├── tools/                 # Figure rendering, checks and packaging helpers
-└── docs/
-    ├── assets/            # README figures; no identifying run screenshots
-    ├── data/              # Aggregate benchmark tables and provenance
-    ├── model_card.md
-    ├── private_assets.md
-    ├── privacy.md
-    └── usage.md
-```
+**4. Inspect the evidence behind a low-read metric.** For example, if **RawTrace image-entropy spread** falls below its matched range, open the **numerical peer comparison** first: how far outside is it, and how many good physical runs contributed? Then open **View original plugin images** to inspect matched views side by side. The pictured peer is one actual run, not an average image; the metric summarizes a set of images, not necessarily the first image shown. A native ChipDiagnostics number has no “original image” for that field. RawTrace and chip clues identify what to investigate, not a confirmed Nuc/Salt or chip fault.
 
-**Not in the Git upload:** raw CSA archives, run/sample-level datasets,
-production reference banks, trained pickle/joblib payloads, customer reports,
-SSH configuration, credentials, presentation templates or illustrative
-replacement measurements. The code bundle and production-data assets are not
-interchangeable.
+## What the studies found
 
-## Reproducibility and security
+**Fleet coverage and original-image evidence.** The project screened **2,630 archive entries**. The v0.34.1 audit covered **2,059 run/lane reports**, representing **1,789 physical runs on 43 instruments**. It republished the existing scores; it did not retrain the models. Of **372 flagged metric results**, **219** had verified target and matched peer images, **142** were native numeric results, and **11** had no publishable original. Galleries appeared in **108 reports**. These are counts of evidence availability, not diagnostic accuracy. [Release audit summary](docs/v0.34.1.md)
 
-Run `python tools/validate_package.py` before upload. It checks the package,
-relative documentation links, required assets and common accidental data/secret
-inclusions. These automated checks are a safeguard, not a guarantee that an
-external publication is approved or that all sensitive content was detected.
+**Same-run sequencing outcomes.** In the earlier leave-one-instrument-out Elastic Net study, lower mean absolute error (MAE) was better:
 
-Only load trusted, hash-verified model artifacts: pickle/joblib files can execute
-code. Run archive processing with appropriate local resource and access controls.
-Read [privacy](docs/privacy.md), [security](SECURITY.md) and
-[publication status](NOTICE.md) before distribution.
+| Outcome | Median baseline | Context alone | Full diagnostic model |
+| --- | ---: | ---: | ---: |
+| Total reads (million reads) | 27.45 | 11.53 | **10.64** |
+| Mean raw read length (bp) | 32.54 | 17.06 | **14.56** |
 
-## Upload the prepared package
+![Held-out instrument prediction errors for total reads and raw read length: median baseline, context alone and full diagnostic model.](docs/assets/outcome_models.png)
 
-Extract the upload ZIP and upload the **contents** of `qpm-sentinel/`, not the ZIP
-itself, to your new **private/internal** repository. Keep `.gitignore` and review
-the [upload checklist](docs/upload.md). No GitHub repository, remote or external
-upload is created by this package.
+The read-count and read-length evaluations covered **1,665** and **1,663** physical runs, respectively, across **42 instruments**. Context explained much of the gain over the median; adding diagnostics improved both outcomes further. Raw read accuracy had too few labels for a reliable evaluation. In a separate six-instrument, 312-run experiment, earlier CSA data did **not** reliably improve next-run forecasts over recent outcomes alone.
 
-## Team and next steps
+**What QPM recognizes about transfer volume.** In an earlier held-out-instrument benchmark, each PIP2 task used **five programmed volume levels**, **450 physical runs** and **43 instruments**. Each heatmap row is a liquid class and operation; its label lists the five volumes. The outlined column shows the model chosen **inside training** rather than the best-looking model on the test set.
 
-**Yan Zhu · Chao Wang**
+![Balanced accuracy on unseen instruments across six PIP2 liquid-class and operation tasks. Models selected inside training scored 70.2–84.9%, versus majority-class baselines of 20.0–21.1%.](docs/assets/qpm_volume_models.png)
 
-Next: blinded expert-reviewed cases and controls, independently measured
-transfer volumes, representative instrument/assay validation, and a shadow-mode
-pilot measuring investigation time, false alarms, abstentions and repeat-run
-costs. Potential savings have not yet been quantified.
+<details>
+<summary>Read the model-selection results as a table</summary>
 
-This private/internal snapshot does **not** grant an open-source license.
-Public release requires the rights holder's approval and an explicit license.
+| Liquid class | Aspiration | Dispense |
+| --- | ---: | ---: |
+| 49 | 70.2% | 80.8% |
+| 55 | 77.6% | 83.3% |
+| 61 | 84.9% | 84.9% |
 
+</details>
+
+Majority-class baselines were **20.0–21.1%**. A separate Extra Trees regression benchmark had **12.18 µL MAE** against the programmed volume on unseen instruments. These are nominal-volume signatures. Independent volume measurements are needed before claiming that a pipette actually under- or over-delivered.
+
+## Run on approved data
+
+| I have… | Where to start |
+| --- | --- |
+| A folder of new CSA files | [Manual replay](pipeline/run_manual_csa_plugin.py): use `--stage inspect` for an inventory; a full replay needs a compatible private reference bank. |
+| A prepared project and an observation, archive or run identifier | [Report entry point](pipeline/qpm_dropout_plugin.py): choose one selector and a private output directory. |
+| No instrument data | Run the synthetic demo above or the [packaged tests](tests/). Neither requires instrument access. |
+
+[Local usage guide](docs/usage.md) · [Screening and matching policies](configs/) · [Source inventory and checksums](docs/release-source-v0.34.1.json)
+
+## Verification and limits
+
+- **Portable checkout:** 252 tests and 112 subtests passed. To repeat on Linux, install pytest in the environment above and run `PYTHONPATH=pipeline python -m pytest -q tests`. The larger historical internal suite had eight pre-existing calibration-audit failures; see the [verification notes](docs/v0.34.1.md).
+- **Reproducibility:** Record the code revision, configuration, target archive hash and reference-bank manifest with a private report. No customer archives, original run images, individual reports, trained model binaries or production baselines are distributed here. Only load private model/cache files from trusted sources.
+- **Next validation:** Compare leads against blinded engineering reviews and independently measured transfer volumes; measure review time, false alarms and unresolved cases in a pilot. The software tests do not establish diagnostic sensitivity, cost savings or clinical suitability.
+
+**Project team:** Yan Zhu and Chao Wang. See the [private/internal use notice](NOTICE.md) before redistribution.

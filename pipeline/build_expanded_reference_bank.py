@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build a versioned, privacy-minimized plugin reference bank from local CSA.
 
-Reads only verified local copies. Raw archives remain intact; no feature-model
+Reads only verified yanzhu copies. Raw archives remain intact; no feature-model
 training and no instrument writes. Earlier ML datasets are never replaced.
 """
 from __future__ import annotations
