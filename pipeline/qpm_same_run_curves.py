@@ -17,7 +17,7 @@ import pandas as pd
 from qpm_internal_comparison import collapse_paths, profile
 from qpm_trace_quality import eligible_waveforms
 
-VERSION = "qpm-same-run-curves-1.0.0"
+VERSION = "qpm-same-run-curves-1.1.0-provisional-comparators"
 
 
 def _sha(path):
@@ -67,7 +67,7 @@ def _curves_svg(group: pd.DataFrame, palette: dict, unit: str) -> str:
         points = " ".join(f"{x:.2f},{y:.2f}" for x, y in zip(xx, yy(median)))
         pieces.append(f'<polyline data-curve-kind="median" points="{points}" fill="none" stroke="{esc(color)}" stroke-width="2.7"/>')
     pieces.append(f'<text x="{left}" y="22" font-size="14" fill="{esc(palette["coral"])}">Affected paths n={int(failed.sum())}</text>')
-    pieces.append(f'<text x="{left+240}" y="22" font-size="14" fill="{esc(palette["teal"])}">Surviving paths n={int(survivor.sum())}</text>')
+    pieces.append(f'<text x="{left+240}" y="22" font-size="14" fill="{esc(palette["teal"])}">Surviving paths n={int(survivor.sum())} · provisional comparators</text>')
     pieces.append(f'<text x="{left+480}" y="22" font-size="12" fill="#65716D">thin: individual paths; thick: medians</text>')
     pieces.append(f'<text x="{(left+width-right)/2:.1f}" y="{height-8}" text-anchor="middle" font-size="13" fill="#264653">Normalized operation progress (%)</text>')
     label = "Baseline-centered raw sensor counts" if unit == "raw_sensor_counts" else "QPM source unit: " + unit
@@ -122,7 +122,7 @@ def build_same_run_curves(output_dir: Path, tests: pd.DataFrame, mapped: pd.Data
     intro = f'''<section id="same-run-affected-survivor-curves"><h2>Same-run affected and surviving curves — visible at any replication</h2>
 <p class="muted" style="overflow-wrap:anywhere">{esc(metadata_text)}<br>{esc(metadata.get('run_name', 'Run name not recorded'))}</p>
 <p><strong>{count} physically comparable workflow groups</strong>. Curves require at least one affected and one surviving independent path, not three per class. DNA/RNA stay separate. Thin lines show individual independent paths and thick lines show medians; retries are collapsed to one median vote per path.</p>
-<p class="guard">These are descriptive views of recorded data, not extra statistical evidence. The formal minimum remains unchanged. Under-replicated groups receive no new AUC, permutation p-value, BH q-value, earliest-failure nomination or causal claim. Historical comparisons remain independent. Er72, unverified configuration and missing counterparts remain excluded/unavailable.</p>
+<p class="guard">These are descriptive views of recorded data, not extra statistical evidence. The formal minimum remains unchanged. Under-replicated groups receive no new AUC, permutation p-value, BH q-value, earliest-failure nomination or causal claim. Historical comparisons remain independent. Er72, unverified configuration and missing counterparts remain excluded/unavailable. Affected means an outcome-defined low-yield candidate; surviving paths are provisional comparison candidates, not certified healthy. Separate high-representation candidates never enter the low-yield group or its comparison template.</p>
 <p>Every available group is listed chronologically; the first group for each material is expanded. This ordering is not a failure ranking. Open any workflow group to inspect its curves.</p>'''
     if not count:
         intro += '<p><strong>No paired, physically verified affected/surviving curves are available.</strong> Missing curves do not establish normality. Inspect the coverage ledger for missing groups, configuration, trace-quality and counterpart limitations.</p>'

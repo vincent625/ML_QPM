@@ -1,0 +1,171 @@
+"""Genexus presentation release: format frozen results, never re-fit or re-rank."""
+from __future__ import annotations
+import csv, hashlib, io, json, re
+import xml.etree.ElementTree as ET
+from pathlib import Path
+from qpm_compact_graphics import affected, bars, evidence_svg, fi, groups, h, lane_text, link
+from qpm_v30_report import RELEASE as SCORE_VERSION, ASSUMED_RELEASE, ASSUMPTION_NOTE, sensor_policy, read, write
+from qpm_run_mode_policy import barcode_qpm_policy
+
+DISPLAY_VERSION = "0.34.1"
+VERSION = f"qpm-barcode-dropout-plugin-{DISPLAY_VERSION}-original-plugin-images"
+PRESENTATION_CHANGE = "presentation only: original CSA plugin images for flagged image-derived metrics"
+IMAGE_MANIFEST = "qpm_original_plugin_images.json"
+LAYOUT = Path(__file__).with_name("qpm_compact_fleet_layout.html")
+BASE_COLUMNS = "branch display position view op_id op waveform_number waveform_total step group tier rank tie_n d e auc p q".split()
+
+def waveform_index(src, meta):
+    """Number all retained, quality-eligible waveforms before selection. Keep unpaired timings."""
+    receipt=read(src/"qpm_command_elapsed_audit.json")
+    total=receipt["target_waveform_operations"]
+    if type(total) is not int or total<0 or receipt.get("counts_apply_to_loaded_quality_eligible_waveforms_only") is not True:
+        raise ValueError("Unverified target-waveform denominator")
+    rows,seen,archives,indices=[],set(),set(),set()
+    with (src/"qpm_command_elapsed_target.csv").open(encoding="utf8",newline="") as f:
+        for r in csv.DictReader(f):
+            oid=r["operation_id"]; idx=int(r["operation_index"])
+            if r["observation_id"]!=meta["observation_id"] or r["physical_run_id"]!=meta["physical_run_id"]:
+                raise ValueError("Waveform belongs to another scope or run")
+            if not oid or not r["archive_id"] or idx<1 or idx in indices or oid in seen:
+                raise ValueError("Ambiguous retained waveform identity")
+            archives.add(r["archive_id"]);seen.add(oid);indices.add(idx)
+            rows.append((idx,oid,r["operation"],r["pipette"],r["programmed_volume_ul"],r.get("process_step"),r.get("command_sent_timestamp")))
+    if len(rows)!=total or len(archives)>1: raise ValueError("Partial or ambiguous waveform stream")
+    rows.sort();sig=hashlib.sha256()
+    for idx,_,*fields in rows:
+        sig.update(json.dumps([idx,*fields],ensure_ascii=False,separators=(",",":")).encode()+b"\n")
+    return {r[1]:(i,total) for i,r in enumerate(rows,1)},sig.hexdigest(),receipt["status"]
+
+def export_csv(rows):
+    s=io.StringIO(newline="")
+    names=dict.fromkeys((*BASE_COLUMNS,*(k for r in rows for k in r)))
+    w=csv.DictWriter(s,fieldnames=names,lineterminator="\n");w.writeheader();w.writerows(rows)
+    return s.getvalue()
+
+def combined_svg(charts,empty):
+    if len(charts)==1:return charts[0]
+    root=ET.Element("svg",xmlns="http://www.w3.org/2000/svg",role="img")
+    ET.SubElement(root,"title").text="QPM investigation — independent waveform evidence"
+    width,height=0,0
+    for s in charts:
+        part=ET.fromstring(s);w,hh=int(part.get("width")),int(part.get("height"))
+        part.set("x","0");part.set("y",str(height));root.append(part)
+        width,height=max(width,w),height+hh
+    if not width:
+        width,height=800,100
+        ET.SubElement(root,"text",{"x":"20","y":"48","font-size":"15","font-family":"sans-serif"}).text=empty
+    root.attrib.update(width=str(width),height=str(height),viewBox=f"0 0 {width} {height}")
+    return ET.tostring(root,encoding="unicode")
+
+def publish_case(src,published,dest,*,image_target_project=None,image_config=None,image_asset_dir=None):
+    from qpm_compact_fleet_evidence import render
+    from qpm_v30_metrics import metrics_html
+    src,pub,dest=(Path(p).resolve() for p in (src,published,dest))
+    man=read(pub/"qpm_v30_manifest.json");meta=read(src/"run_metadata.json")
+    trigger=read(src/"initial_failure_candidates.json")["qpm_trigger"]
+    mode=sensor_policy(man); assumed=mode=="assume_comparable"
+    if man["version"]!=(ASSUMED_RELEASE if assumed else SCORE_VERSION) or src!=Path(man["source_directory"]).resolve() or (
+        man["observation_id"],man["physical_run_id"])!=(meta["observation_id"],meta["physical_run_id"]):
+        raise ValueError("Score release, source directory or scope identity mismatch")
+    dest.mkdir(exist_ok=True,parents=True)
+    low,dropout=man["low"],man["dropout"]; screen=trigger.get("chip_lane_read_criterion") or {}
+    flagged=any(trigger.get(k) for k in ("has_dropout","has_imbalance","has_overrepresented_candidates"))
+    eligible=barcode_qpm_policy(meta.get("run_mode"))["enabled"]
+    if dropout!=bool(trigger.get("barcode_qpm_enabled") and flagged) or (dropout and not eligible):
+        raise ValueError("Inconsistent barcode workflow gate")
+    if low!=bool(trigger.get("below_chip_lane_read_criterion") or trigger.get("low_outcomes")):
+        raise ValueError("Low-performance gate changed")
+    numbers,sig,wave_status=waveform_index(src,meta)
+    barcode=groups(src);label=affected(barcode)
+    low_only=low and not flagged and screen.get("barcode_screen_status")=="passed"
+    if dropout:
+        title=("Barcode overrepresentation" if trigger.get("has_overrepresented_candidates") and not trigger.get("has_low_yield_candidates")
+               else "Barcode dropout / imbalance" if trigger.get("has_dropout") else "Relative barcode yield imbalance")
+        if low:title+=" and low performance"
+    elif low:title="Low performance without detected barcode imbalance" if low_only else "Low run performance"
+    elif flagged:title="Barcode outcome flag · barcode-specific QPM not applicable"
+    elif screen.get("barcode_screen_status")=="passed" and screen.get("total_read_criterion_status")=="passed":title="No barcode or low-performance flag"
+    else:title="No investigation triggered · screening incomplete"
+    kicker=" · ".join(str(x or "not recorded") for x in [meta.get("instrument"),meta.get("run_date"),meta.get("chip_type"),
+        meta.get("assay_type"),lane_text(meta.get("chip_lane")),meta.get("run_mode")])
+    relation={"below_threshold":"below","passed":"at or above"}.get(screen.get("total_read_criterion_status"),"not classified against")
+    reads=f'{fi(screen.get("total_reads_value"))} total reads · {relation} {fi(screen.get("total_reads_threshold"))} chip/lane review threshold'
+    if label:reads+=" · Barcode screen: "+label
+    if trigger.get("low_outcomes"):reads+=" · Below prior peers: "+", ".join(map(str,trigger["low_outcomes"]))
+    browsers,methods,shared,stats,svgs,branches=[],[],[],[],[],[]
+    notes=[]
+    if flagged and not dropout:notes.append("Barcode counts are retained. Barcode-path QPM requires a verified sampleToReport workflow.")
+    if not dropout and not low:notes.append("No waveform investigation was triggered by the recorded screening results. This does not establish normal pipetting.")
+    if screen.get("barcode_screen_status") not in ("passed","flagged"):notes.append("Barcode screening status: "+str(screen.get("barcode_screen_status") or "unavailable")+".")
+    for active,is_low,branch,heading in [(dropout,False,"dropout","Barcode dropout / imbalance"),(low,True,"low","Low performance · QPM operations")]:
+        if not active:continue
+        branches.append(branch)
+        browser,sh,met,st=render(src,pub,low=is_low,numbers=numbers,branch_id=branch,assumed=assumed)
+        for r in st:
+            r["branch"]=branch; ordinal=numbers.get(r.get("op_id")) if r.get("op") is not None else None
+            if ordinal is None:
+                if r.get("waveform_number") is not None or r.get("d") is not None:
+                    raise ValueError(f'No certified waveform number for scored operation: {r.get("op_id")}')
+            elif (r.get("waveform_number"),r.get("waveform_total"))!=ordinal:
+                raise ValueError("Inconsistent ordinal across views")
+        if dropout and low:
+            sh="<h3>"+h(heading)+"</h3>"+sh
+            browser='<div class="branch-head"><span>Investigation</span><h2>'+h(heading)+'</h2></div>'+browser
+            met="<h3>"+h(heading)+"</h3>"+met
+        shared.append(sh);browsers.append(browser);methods.append(met);stats.extend(st)
+        svgs.append(evidence_svg(browser,st,heading,kicker,is_low,assumed=assumed))
+    empty="No active QPM evidence branch for this run scope."
+    stpath,svgpath=dest/"qpm_compact_evidence_statistics.csv",dest/"qpm_compact_evidence.svg"
+    write(stpath,export_csv(stats));write(svgpath,combined_svg(svgs,empty))
+    nav=[link(dest,svgpath,"Waveform figure (SVG)"),link(dest,stpath,"Evidence statistics (CSV)")]
+    detail=pub/"qpm_dropout_report.html" if pub!=dest else src/"qpm_detailed_measurement_report.html"
+    if assumed:
+        full=pub/"qpm_pooled_full_scan.csv.gz"
+        if not full.is_file():full=src/"qpm_historical_background_audit.csv"
+        if full.is_file():nav.append(link(dest,full,"Full historical test family"))
+        receipt=pub/"qpm_pooled_replay_manifest.json"
+        if not receipt.is_file():receipt=src/"qpm_historical_background_manifest.json"
+        if receipt.is_file():methods.append("<p>"+link(dest,receipt,"Historical calibration method and assumption")+"</p>")
+    elif detail.is_file():nav.append(link(dest,detail,"Detailed source diagnostics"))
+    for p,title_ in [(src/"run_metadata.json","Recorded run metadata"),(pub/"qpm_dual_rank_audit.csv.gz","Full operation audit"),
+                      (src/"qpm_command_elapsed_target.csv","Debug indices and command/reply provenance"),
+                      (pub/"qpm_v30_manifest.json","Updated evidence manifest" if assumed else "Frozen score manifest")]:
+        if p.is_file():methods.append("<p>"+link(dest,p,title_)+"</p>")
+    metric=""; gallery_file=None
+    if low:
+        p=pub/"qpm_top10_plugin_metrics.json";result=read(p)
+        if len(result["rows"])!=man["metric_rows"] or man["issue"]!=result["hypothesis"]:raise ValueError("Metrics changed")
+        from qpm_native_image_bank import build_gallery
+        flagged_features={r["feature"] for r in result["rows"]
+                          if r["status"]=="compared" and r["flag"] in ("above range","below range")}
+        gallery=None
+        if flagged_features:
+            gallery=build_gallery(result,report_dir=dest,target_project=image_target_project,
+                                  config=image_config,asset_dir=image_asset_dir)
+            if (gallery.get("observation_id")!=meta["observation_id"] or
+                set(gallery.get("features",{}))!=flagged_features):
+                raise ValueError("Original image gallery scope or metric identity mismatch")
+            gallery_file=dest/IMAGE_MANIFEST
+            write(gallery_file,json.dumps(gallery,allow_nan=False,ensure_ascii=False,indent=2))
+            methods.append("<p>"+link(dest,gallery_file,"Original plugin images: source files and checksums")+"</p>")
+        metric='<div class="branch-head"><span>Low performance · CSA metrics</span></div>'+metrics_html(result,native_images=gallery)
+        methods.append("<p>"+link(dest,p,"Plugin metric measurements and prior peers")+"</p>")
+    if numbers:basis=f"{len(numbers):,} retained waveforms, numbered in debug order before grouping or comparison."
+    else:basis="Waveforms not loaded or not requested for this scope." if wave_status=="not_loaded_or_not_requested" else "No quality-eligible waveforms in the loaded inputs."
+    methods.insert(0,"<p>"+h(basis)+" Debug IDs are retained; missing elapsed timing does not exclude an otherwise usable waveform.</p>")
+    intro="".join('<p class="callout">'+h(n)+'</p>' for n in notes)
+    if dropout and low:intro+='<nav class="subnav"><a href="#evidence-dropout">Barcode QPM</a><a href="#evidence-low">Low-performance QPM</a><a href="#metrics">CSA metrics</a></nav>'
+    policy_note=('<aside class="assumption"><strong>Conditional pooled calibration.</strong> '+h(ASSUMPTION_NOTE)+'</aside>') if assumed else ''
+    fields=dict(DISPLAY_VERSION=DISPLAY_VERSION,TITLE=h(title),META=h(kicker),READS=h(reads),RUN=h(meta.get("run_name") or meta["observation_id"]),POLICY_NOTE=policy_note,
+        YIELDS=bars(barcode),SHARED="".join(shared) or ("<p>"+h(empty)+"</p>"),NAVLINKS=" ".join(nav),
+        BROWSER=intro+"".join(browsers),EXTRA='<div id="metrics">'+metric+'</div>' if metric else "",METHODS="".join(methods))
+    template=LAYOUT.read_text(encoding="utf8")
+    if set(re.findall(r"@@([A-Z_]+)@@",template))!=set(fields):raise ValueError("Bad report template")
+    write(dest/"qpm_dropout_report.html",re.sub(r"@@([A-Z_]+)@@",lambda m:fields[m.group(1)],template))
+    summary=dict(version=VERSION,frozen_score_version=man.get("source_score_version",man["version"]),
+        result_score_version=man["version"],pooled_sensor_comparability_policy=mode,observation_id=meta["observation_id"],
+        physical_run_id=meta["physical_run_id"],branches=branches,waveform_count=len(numbers),waveform_numbering_status=wave_status,
+        waveform_numbering_sha256=sig,report="qpm_dropout_report.html",exported_evidence_records=len(stats),
+        scoring_changed=False,change_scope=PRESENTATION_CHANGE,original_plugin_images=gallery_file.name if gallery_file else None)
+    write(dest/"qpm_compact_manifest.json",json.dumps(summary,allow_nan=False,indent=2))
+    return summary
