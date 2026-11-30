@@ -1,5 +1,6 @@
 {
-  "policy_version": "user-chip-lane-qualified-reference-20261027-1.1",
+  "policy_version": "allocation-gap-moderate-development-screen-20261113-1.3",
+  "barcode_grouping_method": "allocation_gap",
   "minimum_reads_per_lane": {
     "GX5": 12500000,
     "GX7": 25000000,
@@ -11,5 +12,27 @@
   "absolute_dropout_read_floor": 100.0,
   "overrepresentation_ratio_to_survivor_median": 2.5,
   "minimum_barcodes_per_present_material": 2,
+  "minimum_boundary_fold_gap": 5.0,
+  "minimum_upper_group_barcodes": 2,
+  "maximum_upper_group_fold_spread": 3.0,
+  "gap_threshold_sensitivity_factors": [
+    0.8,
+    1.0,
+    1.2
+  ],
+  "minimum_log_gap_dominance": 1.5,
+  "relative_low_yield_ratio": 0.4,
+  "severe_relative_low_yield_ratio": 0.15,
+  "expected_overrepresentation_ratio": 2.0,
+  "enable_moderate_separation": true,
+  "moderate_minimum_boundary_fold_gap": 2.0,
+  "moderate_minimum_upper_group_barcodes": 2,
+  "moderate_maximum_upper_group_fold_spread": 2.0,
+  "moderate_maximum_lower_to_upper_median_ratio": 0.4,
+  "moderate_ratio_sensitivity_cutoffs": [
+    0.35,
+    0.4,
+    0.45
+  ],
   "require_all_known_sibling_observations_to_qualify": true
 }
