@@ -20,4 +20,3 @@ own licenses; they are not vendored into this package.
 
 Prepared contributors: **Yan Zhu and Chao Wang**. This attribution does not
 determine legal ownership or licensing rights.
-
