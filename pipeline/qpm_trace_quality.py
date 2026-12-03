@@ -177,6 +177,8 @@ def ensure_trace_quality_cache(project, workers=8):
     missing = ids - set(signatures)
     if not jobs and not missing and previous.get("input_signatures") == signatures:
         return table, previous
+    if (project / "reference_bank_manifest.json").is_file() and (project / "combined_bank_receipt.json").is_file():
+        raise ValueError("Sealed combined bank trace-quality cache is stale; refusing to rewrite it")
     batches = [table[table.archive_id.isin(reusable)]]
     sources = [old_sources[aid] for aid in reusable]
     if jobs:

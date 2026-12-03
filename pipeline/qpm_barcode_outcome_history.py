@@ -197,7 +197,7 @@ def annotate_outcome_history(project, classified, config=None):
     core_path = project / "csa_ml_dataset.parquet"
     bars_path = project / "qpm_failure_examples/dna_rna_barcode_counts.csv"
     signature = (str(project.resolve()), core_path.stat().st_mtime_ns, bars_path.stat().st_mtime_ns,
-                 json.dumps(policy, sort_keys=True))
+                 json.dumps(policy, sort_keys=True), bool(config.get("combined_fleet_release")))
     if signature not in _CACHE:
         core = pd.read_parquet(core_path)
         raw_bars = pd.read_csv(bars_path)
@@ -206,6 +206,9 @@ def annotate_outcome_history(project, classified, config=None):
         allowed = set(load_policy())
         qualification_policy = load_policy(project, {key: value for key, value in policy.items() if key in allowed})
         qualification = build_reference_qualification(core, raw_bars, qualification_policy)
+        if config.get("combined_fleet_release"):
+            from qpm_reference_performance_gate import apply_performance_gate
+            qualification, _ = apply_performance_gate(qualification,project,config.get("reference_low_performance_exclusions"))
         _CACHE[signature] = prepare_history_table(core, bars, qualification)
     table = _CACHE[signature]
     result = annotate_history_table(classified, table, int(config.get("minimum_outcome_reference_physical_runs", 8)))

@@ -1,12 +1,18 @@
 # QPM Sentinel for Genexus
 
-**v0.34.1 · Private/internal research and engineering prototype**
+**v0.35.0 · Private/internal research and engineering prototype**
 
 A sequencing run can pass its total-read target while individual barcodes lose most of their reads. Another run can produce too few reads even though its barcode yields are balanced. QPM Sentinel investigates these as **two different problems**.
 
 Qualitative Pipetting Monitoring (QPM) records aspiration and dispense waveforms across thousands of workflow operations. Sentinel connects those debug-log traces to barcode paths, sequencing outcomes and plugin measurements in a Genexus Customer Support Archive (CSA). The result is a local HTML report that shows **what differed, when it first appeared in the available data, and what evidence supports or weakens that lead**. It does not change instrument settings or establish root cause.
 
 [See the features](#visual-guide) · [Try the synthetic demo](#quick-start-no-csa-required) · [Read a report](#how-to-read-a-report) · [See the results](#what-the-studies-found) · [Run on an approved CSA](docs/usage.md)
+
+## What's new in v0.35.0
+
+- **Try the ranked-step report:** download [the standalone synthetic HTML](examples/synthetic_rank_report.html) and open it in your browser. In **Independent discovery**, position 2 can show a different operation in each comparison; in **Matched events**, the operation stays fixed across columns. Switch to **Later support** to see a subsequent step without opening another report. The plots and numbers in the demo are invented. [Report guide](docs/v0.35-report.md)
+- **Use the correct baseline:** the combined cohort spans **3,335 archives, 2,335 physical runs and 48 instruments**. The actual waveform reference contains **157,126 eligible waveforms from 372 runs on 20 instruments**. Those are fleet totals, not the number of historical peers available for any one operation. Git includes the [pinned baseline receipt](configs/v035_baseline_receipt.json) and a [local verifier](docs/v0.35-baseline.md), **not** the production bank.
+- **Know what changed:** the internal presentation covers **2,738 run/lane reports**. The ranked-step update kept the existing v0.35 scores and saved waveforms; it changed how investigators navigate them. Real reports and original plugin images remain in controlled storage. The repository includes reporting code and an offline example, not the fleet of private reports.
 
 ## What changed since v0.18?
 
@@ -36,6 +42,8 @@ The illustrated dispense is not flagged; that does **not** clear other pipetting
 [Reproduce the barcode figure](docs/figures/render_barcode_walkthrough.py) · [Reproduce the low-read figure](docs/figures/render_low_read_walkthrough.py)
 
 ## Quick start: no CSA required
+
+For a visual walkthrough, open [the synthetic ranked report](examples/synthetic_rank_report.html) **after downloading it**. GitHub's file viewer shows the HTML source rather than running the controls. The separate command below demonstrates the numerical scorer.
 
 From the repository root, with Python 3.11 on Linux:
 
@@ -76,7 +84,7 @@ For reads, distinguish **below the chip/lane minimum** from **low relative to ma
 
 Historical waveform references can be displayed from **one compatible prior physical run**. That does not make a percentile or statistical test reliable: check the counts, calibration status and missing evidence on each card. Historical **outcome** comparisons have a separate default minimum of **eight** compatible prior physical runs. Traces marked `Er72` are excluded from scoring and evidence selection.
 
-**3. Separate magnitude, unusualness and statistical support.** **D** combines amplitude, contour shape, verified command-to-reply elapsed time and localized differences over the available components. **E = 1** is the matched background's empirical 95th percentile, not a p-value. The shortlist requires **D ≥ 1 and E > 1**; within each evidence tier, the report averages the D and E **ranks**, not their raw values. A supported finding also needs adjusted **p ≤ 0.05**. If the background is unavailable, D can still be shown separately. The report does not force five findings.
+**3. Separate magnitude, unusualness and statistical support.** **D** combines amplitude, contour shape, verified command-to-reply elapsed time and localized differences over the available components. **E = 1** is the matched background's empirical 95th percentile, not a p-value. The shortlist requires **D ≥ 1 and E > 1**; within each evidence tier, the report averages the D and E **ranks**, not their raw values. In the v0.35 diagnostic brief, adjusted **p ≤ 0.05** takes priority over a raw-p-only finding, which is not corrected for multiple testing. If the background is unavailable, D can still be shown separately. The report does not force five findings.
 
 In **Independent discovery**, each view can select a different operation. Use **Matched event** to compare the same target operation across views. “Earliest” means the first *covered* operation meeting the stated rule—not necessarily the start of the failure.
 
@@ -120,13 +128,13 @@ Majority-class baselines were **20.0–21.1%**. A separate Extra Trees regressio
 | --- | --- |
 | A folder of new CSA files | [Manual replay](pipeline/run_manual_csa_plugin.py): use `--stage inspect` for an inventory; a full replay needs a compatible private reference bank. |
 | A prepared project and an observation, archive or run identifier | [Report entry point](pipeline/qpm_dropout_plugin.py): choose one selector and a private output directory. |
-| No instrument data | Run the synthetic demo above or the [packaged tests](tests/). Neither requires instrument access. |
+| No instrument data | Open the [interactive sample report](examples/synthetic_rank_report.html), run the synthetic scorer above, or run the [packaged tests](tests/). None requires instrument access. |
 
-[Local usage guide](docs/usage.md) · [Screening and matching policies](configs/) · [Source inventory and checksums](docs/release-source-v0.34.1.json)
+[Local usage guide](docs/usage.md) · [Screening and matching policies](configs/) · [v0.35 release notes](docs/v0.35.0.md) · [Earlier v0.34.1 source inventory](docs/release-source-v0.34.1.json)
 
 ## Verification and limits
 
-- **Portable checkout:** 252 tests and 112 subtests passed. To repeat on Linux, install pytest in the environment above and run `PYTHONPATH=pipeline python -m pytest -q tests`. The larger historical internal suite had eight pre-existing calibration-audit failures; see the [verification notes](docs/v0.34.1.md).
+- **Portable checkout:** To repeat the tests on Linux, install pytest in the environment above and run `PYTHONPATH=pipeline python -m pytest -q tests`. See the [v0.35 verification notes](docs/v0.35.0.md) for what the source-only release does and does not verify.
 - **Reproducibility:** Record the code revision, configuration, target archive hash and reference-bank manifest with a private report. No customer archives, original run images, individual reports, trained model binaries or production baselines are distributed here. Only load private model/cache files from trusted sources.
 - **Next validation:** Compare leads against blinded engineering reviews and independently measured transfer volumes; measure review time, false alarms and unresolved cases in a pilot. The software tests do not establish diagnostic sensitivity, cost savings or clinical suitability.
 

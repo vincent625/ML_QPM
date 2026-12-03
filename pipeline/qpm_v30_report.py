@@ -45,7 +45,7 @@ def write(path,content):
 
 def publish_scope(source_dir,output_dir,project_root=None,*,metric_context=None,target_project=None,config=None):
     from qpm_v30_ranking import rank_scope
-    from qpm_v30_metrics import load_metric_context,compare_metrics,metrics_html
+    from qpm_v30_metrics import load_metric_context,combined_metric_context,compare_metrics,metrics_html
     from qpm_v30_visual import barcode_chart,evidence_block
     src,dest=Path(source_dir).resolve(),Path(output_dir).resolve()
     mode=sensor_policy(config);assumed=mode=='assume_comparable'
@@ -63,7 +63,10 @@ def publish_scope(source_dir,output_dir,project_root=None,*,metric_context=None,
     ranked=rank_scope(src,dropout=dropout,low=low,audit_path=audit)
     metrics=None
     if low:
-        ctx=metric_context or load_metric_context()
+        if (config or {}).get("combined_fleet_release") and target_project is None:
+            raise ValueError("Combined-fleet CSA metrics require the explicit candidate bank")
+        ctx=metric_context or (combined_metric_context(target_project,obs) if
+                               (config or {}).get("combined_fleet_release") else load_metric_context())
         if target_project is None and obs not in ctx.rows:
             # A retained CSA absent from the training table can still supply target values.
             isolated=src.parents[2]/'isolated_projects'/obs

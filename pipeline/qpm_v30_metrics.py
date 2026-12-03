@@ -155,6 +155,46 @@ def image_signature(row,family,inventory):
 def _signature_matches(a,b):
     return a is not None and b is not None and a[0]==b[0] and np.allclose(a[1:],b[1:],rtol=1e-6,atol=1e-8)
 
+def _combined_measurements(bank, ranks, study):
+    """Independent of the frozen fit: verified source measurements for added archives."""
+    meta=bank/"metric_peer_registry.json"
+    if not meta.is_file(): return {},{}
+    info=json.loads(meta.read_text())
+    path=bank/"metric_peer_records.jsonl"
+    if (info.get("schema")!="qpm-fleet-source-metrics-v1" or info.get("bank_id")!=bank.name
+            or digest(path)!=info.get("records_sha256")
+            or digest(study/"feature_rankings.csv")!=info.get("rankings_sha256")):
+        raise ValueError("Combined plugin metric registry identity mismatch")
+    allowed={r["feature"] for r in ranks}|{PIN}
+    families={r["family"] for r in ranks}
+    data={}
+    with path.open() as fh:
+        for line in fh:
+            rec=json.loads(line); sha=rec["archive_sha256"]
+            if sha in data or not re.fullmatch("[0-9a-f]{64}",sha):
+                raise ValueError("Invalid or duplicate metric source digest")
+            if not set(rec["values"]).issubset(allowed) or any(finite(v) is None for v in rec["values"].values()):
+                raise ValueError("Unrecognized or nonfinite plugin metric")
+            if rec["state"]!="decoded" and (rec["values"] or rec["signatures"] or rec["raw_guard"]=="verified_original"):
+                raise ValueError("Unverified archive cannot supply plugin metrics")
+            sig={}
+            for fam, s in rec["signatures"].items():
+                if fam not in families or len(s)!=1+len(SIGNATURE): raise ValueError("Invalid plugin family signature")
+                counts=tuple((str(e),int(n)) for e,n in s[0])
+                if (not counts or any(e not in IMAGE_EXT or n<1 for e,n in counts)
+                        or not 2<=sum(n for _,n in counts)<=256 or any(finite(v) is None for v in s[1:])):
+                    raise ValueError("Invalid image signature")
+                sig[fam]=(counts,*s[1:])
+            if rec["raw_guard"]=="verified_original" and ("rawtrace" not in sig or rec["raw_proof"].get("proof_sha256")!=sha):
+                raise ValueError("Unverified original RawTrace")
+            if rec["raw_guard"]!="verified_original": sig.pop("rawtrace",None)
+            data[sha]={**{k:rec["values"].get(k) for k in allowed},"_sig":sig,
+                       "_raw_guard":rec["raw_guard"],"_raw_proof":rec["raw_proof"],
+                       "metric_source":("hash-matched direct CSA measurements; frozen descriptor recipe" if rec["state"]=="decoded"
+                                        else "Source archive failed content validation; all plugin values withheld")}
+    if info.get("records")!=len(data): raise ValueError("Combined metric registry row count mismatch")
+    return data,{str(meta):digest(meta),str(path):info["records_sha256"]}
+
 @dataclass
 class MetricContext:
     rows:dict
@@ -162,6 +202,17 @@ class MetricContext:
     ranks:list
     image_inventory:dict
     policy:dict
+
+def combined_metric_context(project, observation_id):
+    from dataclasses import replace
+    from qpm_reference_bank import combined_source
+    source, allowed = combined_source(project, observation_id)
+    ctx = load_metric_context(bank=source)
+    if allowed is None: return ctx
+    # The target is measured in its isolated view. Other manually supplied
+    # physical runs (including renamed exports) are not metric or image peers.
+    return replace(ctx, groups={key:[r for r in rows if r["observation_id"] in allowed]
+                                for key, rows in ctx.groups.items()})
 
 @lru_cache(maxsize=3)
 def load_metric_context(bank=None,study=None,inventory=None,rawtrace_guard=None):
@@ -192,6 +243,15 @@ def load_metric_context(bank=None,study=None,inventory=None,rawtrace_guard=None)
         guards={(r["observation_id"],r["archive_sha256"]):r for r in gd.to_dict("records")}
     d["latest_sibling"]=d.groupby("physical_run_id").ts.transform("max")
     d["good"] &= d.ts.notna().groupby(d.physical_run_id).transform("all")
+    additional,registry_hashes=_combined_measurements(bank,ranks,study)
+    if registry_hashes:
+        roster=bank/"known_low_performance_runs.csv"
+        veto=pd.read_csv(roster,usecols=["physical_run_id","exclude_from_waveform_reference"])
+        if veto.physical_run_id.isna().any() or veto.physical_run_id.duplicated().any():
+            raise ValueError("Invalid certified physical-run exclusion ledger")
+        allow=veto.exclude_from_waveform_reference.astype(str).str.lower().isin({"false","0"})
+        d["good"] &= d.physical_run_id.isin(veto.loc[allow,"physical_run_id"])
+        registry_hashes[str(roster)]=digest(roster)
     rows={}; groups=defaultdict(list)
     for row in d.to_dict("records"):
         row["_sig"]={f:image_signature(row,f,im) for f in fam}
@@ -208,6 +268,7 @@ def load_metric_context(bank=None,study=None,inventory=None,rawtrace_guard=None)
         row["_raw_guard"]=status
         row["_raw_proof"]={k:guard.get(k) for k in ("source","proof_sha256","original_images","reseq_images")}
         if status!="verified_original":row["_sig"]["rawtrace"]=None
+        if row.get("archive_sha256") in additional: row.update(additional[row["archive_sha256"]])
         rows[row["observation_id"]]=row
         if row["good"] and all(normalize(row.get(k)) is not None for k in MATCH):
             groups[tuple(row[k] for k in MATCH)].append(row)
@@ -216,15 +277,10 @@ def load_metric_context(bank=None,study=None,inventory=None,rawtrace_guard=None)
            bank/"qpm_failure_examples/dna_rna_balance_by_run.csv",inventory,rawtrace_guard]
     if default_bank and FLEET.is_file(): paths.append(FLEET)
     return MetricContext(rows,dict(groups),ranks,im,{**POLICY,"good_physical_runs_before_metadata_filter":int(d.loc[d.good,"physical_run_id"].nunique()),
-        "source_sha256":{str(p):digest(p) for p in paths if p.is_file()}})
+        "source_sha256":{**{str(p):digest(p) for p in paths if p.is_file()},**registry_hashes}})
 
 def _new_target(project,oid,ctx,config):
     """For a new CSA use the fitted study's descriptor recipe, not a surrogate measurement."""
-    from csa_low_performance_diagnostics import _safe_member,_members,MAX_IMAGES,MAX_IMAGE_PIXELS,MAX_READ_BYTES
-    from train_expanded_csa_outcomes import FINAL_REPORT,MAX_MEMBER
-    import train_multimodal_csa as mm
-    from PIL import Image
-    from collections import Counter
     project=Path(project)
     d=_metadata(project)
     m=d[d.observation_id.eq(oid)]
@@ -247,7 +303,17 @@ def _new_target(project,oid,ctx,config):
     if len(paths)!=1: raise ValueError("Unique source archive with matching SHA-256 not found")
     path=Path(paths.iloc[0].local_path); path=path if path.is_absolute() else project/path
     if not path.is_file() or digest(path)!=paths.iloc[0].sha256: raise ValueError("Source CSA not found or SHA-256 mismatch")
-    families={i["family"] for i in ctx.ranks}; image_counts=defaultdict(Counter); values=defaultdict(list)
+    return decode_source_metrics(path,r,{i["family"] for i in ctx.ranks})
+
+def decode_source_metrics(path,r,families):
+    """Decode the frozen recipe from a caller-verified CSA, without extracting files."""
+    from csa_low_performance_diagnostics import _safe_member,_members,MAX_IMAGES,MAX_IMAGE_PIXELS,MAX_READ_BYTES
+    from train_expanded_csa_outcomes import FINAL_REPORT,MAX_MEMBER
+    import train_multimodal_csa as mm
+    from PIL import Image
+    from collections import Counter
+    r=dict(r); arc=str(r["archive_id"])
+    image_counts=defaultdict(Counter); values=defaultdict(list)
     invalid=set(); total=0; raw_names=[]; reseq_seen=False; ambiguous_raw=False
     for raw,size,fh in _members(path):
         name=_safe_member(raw)

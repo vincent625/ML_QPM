@@ -2,6 +2,7 @@
 """Isolated local CSA-bundle replay. Never promote targets into the baseline bank."""
 from __future__ import annotations
 import argparse
+import csv
 from datetime import datetime, timezone
 import hashlib
 import json
@@ -20,7 +21,83 @@ import numpy as np
 import pandas as pd
 import pyarrow.parquet as pq
 
-VERSION = "manual-csa-plugin-replay-1.0.7-command-elapsed"
+VERSION = "manual-csa-plugin-replay-1.0.8-direct-tar-accuracy"
+ACCURACY_POLICY = "explicit-run-qc-inner-first-1"
+ACCURACY = "raw_read_accuracy_pct"
+MAX_INFO_BYTES = 2 * 1024**2
+MAX_ALL_INFO_BYTES = 16 * 1024**2
+MAX_INFO_MEMBERS = 128
+MAX_INFO_ROWS = 20_000
+MAX_ACCURACY_ROWS = 2_048
+
+
+def bounded_info_members(archive):
+    members = [m for m in archive.infolist() if not m.is_dir()
+               and m.filename.replace("\\", "/").rsplit("/", 1)[-1].casefold() == "info.csv"]
+    if (len(members) > MAX_INFO_MEMBERS or sum(m.file_size for m in members) > MAX_ALL_INFO_BYTES
+            or any(m.file_size > MAX_INFO_BYTES or m.flag_bits & 1
+                   or (m.external_attr >> 16) & 0o170000 == 0o120000 for m in members)):
+        raise ValueError("Outer Info.csv members exceeded a limit or were not eligible regular files")
+    return members
+
+
+def bundle_accuracy(record, row):
+    """Reconcile explicit run-QC percentages only. Never report raw CSV text or sample paths."""
+    observations, invalid = [], 0
+    path = record["input_path"]
+    is_zip = zipfile.is_zipfile(path)
+    is_bundle = bool(record.get("embedded_member"))
+    if is_bundle and not is_zip:
+        raise ValueError("Cached bundle metadata disagrees with input content")
+    if is_bundle:
+        with zipfile.ZipFile(path) as archive:
+            for ordinal, member in enumerate(bounded_info_members(archive), 1):
+                with archive.open(member) as stream:
+                    raw = stream.read(MAX_INFO_BYTES + 1)
+                if len(raw) != member.file_size or len(raw) > MAX_INFO_BYTES:
+                    raise ValueError("Outer Info.csv size check failed")
+                in_run_qc = False
+                for lineno, cells in enumerate(csv.reader(io.StringIO(raw.decode("utf-8-sig", "replace"))), 1):
+                    if lineno > MAX_INFO_ROWS:
+                        raise ValueError("Outer Info.csv row limit exceeded")
+                    cells = [x.strip() for x in cells]
+                    filled = [x for x in cells if x]
+                    first = cells[0].casefold().strip("[] :") if cells else ""
+                    if first != "raw read accuracy" and len(filled) == 1:
+                        in_run_qc = first == "run qc evaluation metrics"
+                    if not in_run_qc or first != "raw read accuracy":
+                        continue
+                    if len(observations) + invalid >= MAX_ACCURACY_ROWS:
+                        raise ValueError("Too many outer run-QC accuracy rows")
+                    value = cells[1].removesuffix("%").strip() if len(cells) > 1 else ""
+                    if not re.fullmatch(r"(?:\d+(?:\.\d*)?|\.\d+)", value) or not 0 <= float(value) <= 100:
+                        invalid += 1
+                    else:
+                        observations.append({"info_member_ordinal": ordinal, "row": lineno, "value": float(value)})
+    values = sorted({o["value"] for o in observations})
+    inner = row.get(ACCURACY)
+    inner = None if pd.isna(inner) else float(inner)
+    conflict = len(values) > 1 or (inner is not None and any(v != inner for v in values))
+    prior_conflict = row.get(ACCURACY+"__discrepancy", False)
+    conflict = conflict or (not pd.isna(prior_conflict) and bool(prior_conflict))
+    row[ACCURACY+"__discrepancy"] = bool(conflict)
+    if conflict:
+        status = "conflict_inner_retained" if inner is not None else "conflict_withheld"
+    elif not is_bundle:
+        status = "standalone_no_outer_source"
+    elif invalid:
+        status = "invalid_outer_row_inner_retained" if inner is not None else "invalid_outer_row_withheld"
+    elif not values:
+        status = "no_explicit_outer_value"
+    elif inner is not None:
+        status = "sources_agree_inner_retained"
+    else:
+        status = "outer_consensus_used"
+        row[ACCURACY] = values[0]
+        row[ACCURACY+"__source_file"] = "outer_bundle_Info.csv_repeated_run_QC_consensus"
+        row[ACCURACY+"__source_field"] = "Run QC Evaluation Metrics / Raw Read Accuracy"
+    return {"policy": ACCURACY_POLICY, "status": status, "discrepancy": bool(conflict),
+            "outer_values": values, "outer_provenance": observations, "invalid_outer_rows": invalid}
 
 
 def digest(path):
@@ -43,9 +120,12 @@ def unpack_inputs(folder, out):
         record = {"input_filename": path.name, "input_path": str(path), "input_sha256": outer_hash,
                   "input_size_bytes": path.stat().st_size, "version": VERSION}
         if not zipfile.is_zipfile(path):
+            if not tarfile.is_tarfile(path):
+                raise ValueError("Supplied input is neither a readable tar archive nor a ZIP")
             record.update(local_path=str(path), archive_sha256=outer_hash, container="tar", embedded_member=None)
         else:
             with zipfile.ZipFile(path) as z:
+                bounded_info_members(z)  # check limits before the outer CRC sweep
                 invalid = z.testzip()
                 if invalid:
                     raise ValueError("ZIP CRC failed for supplied archive")
@@ -65,6 +145,8 @@ def unpack_inputs(folder, out):
                             shutil.copyfileobj(source, sink, length=8*1024*1024)
                         partial.rename(target)
                     inner_hash = digest(target)
+                    if not tarfile.is_tarfile(target):
+                        raise ValueError("Embedded CSA is not a readable tar archive")
                     record.update(local_path=str(target), archive_sha256=inner_hash, container="tar",
                                   embedded_member=info.filename, embedded_size_bytes=info.file_size)
         rows.append(record)
@@ -155,7 +237,7 @@ def parse_target(record, baseline, out):
     pd.DataFrame(parsed["vacuum"]).to_csv(out / f"{archive_id}_vacuum_step_features.csv", index=False)
     pd.DataFrame(parsed["pipette"]).to_csv(out / f"{archive_id}_measured_pressure_features.csv", index=False)
     # Keep exact provenance for the selected canonical outcomes; no sample names.
-    pd.DataFrame([r for r in parsed["outcome_provenance"] if r.get("selected")]).to_csv(out / f"{archive_id}_canonical_outcome_provenance.csv", index=False)
+    chosen_provenance = [dict(r) for r in parsed["outcome_provenance"] if r.get("selected")]
     del parsed
     gc.collect()
     plan_document = read_root_analysis_samples(record["local_path"])
@@ -216,27 +298,22 @@ def parse_target(record, baseline, out):
         balance[f"{material}_n_planned_noncontrol_barcodes"] = len(g)
         balance[f"{material}_median_reads"] = g.read_count.median() if len(g) else np.nan
         balance[f"{material}_apparent_dropout_count"] = int(g.apparent_dropout.sum())
-    # Read the bundle's repeated run-QC values only when all explicit Raw Read
-    # Accuracy entries agree. Raw mean length never substitutes AQ20/sample QC.
-    accuracies = []
-    with zipfile.ZipFile(record["input_path"]) as z:
-        for name in z.namelist():
-            if name.endswith("/Info.csv"):
-                for candidate in core.parse_info_csv(z.read(name), "bundle_Info.csv"):
-                    if candidate["outcome"] == "raw_read_accuracy_pct":
-                        accuracies.append(candidate["value"])
-    accuracy_values = sorted(set(accuracies))
-    if len(accuracy_values) == 1:
-        row["raw_read_accuracy_pct"] = accuracy_values[0]
-        row["raw_read_accuracy_pct__source_file"] = "outer_bundle_Info.csv_repeated_run_QC_consensus"
-        row["raw_read_accuracy_pct__source_field"] = "Run QC Evaluation Metrics / Raw Read Accuracy"
+    accuracy_audit = bundle_accuracy(record, row)
+    if accuracy_audit["status"] == "outer_consensus_used":
+        chosen_provenance.append({"outcome": ACCURACY, "value": row[ACCURACY], "selected": True,
+                                  "source_file": row[ACCURACY+"__source_file"], "source_field": row[ACCURACY+"__source_field"],
+                                  "discrepancy": False})
+    for candidate in chosen_provenance:
+        if candidate["outcome"] == ACCURACY:
+            candidate["discrepancy"] = accuracy_audit["discrepancy"]
+    pd.DataFrame(chosen_provenance).to_csv(out / f"{archive_id}_canonical_outcome_provenance.csv", index=False)
     metadata = {**record, "observation_id": obs["observation_id"], "physical_run_id": obs["physical_run_id"],
                 "hostname": hostname, "chip_lane": lane, "analysis_scope": row["analysis_lane_scope"],
                 "parse_warning_count": raw_warnings, "qpm_operations": len(qpm_rows),
                 "qpm_waveforms": sum(r.get("qpm_available",False) for r in qpm_rows),
                 "context_operations": len(context_rows), "barcode_rows": len(barcodes),
                 "noncontrol_barcode_read_counts_known": int(barcodes.loc[~barcodes.is_control,"read_count"].notna().sum()),
-                "explicit_accuracy_values": accuracy_values,
+                "explicit_accuracy_values": accuracy_audit["outer_values"], "raw_accuracy_audit": accuracy_audit,
                 "combined_lane_warning": "Combined four-lane outcomes and barcode counts; lane-specific failure localization is not established." if "_" in lane else None}
     joblib.dump({"row":row,"inventory":inv,"manifest":manifest,"qpm":pd.DataFrame(qpm_rows),
                  "context":pd.DataFrame(context_rows),"barcodes":barcodes,"balance":balance,"metadata":metadata}, out / f"{archive_id}_parsed.joblib", compress=3)
@@ -259,8 +336,17 @@ def manual_target_physical_runs(core, records):
 
 
 def prepare_cases(baseline, out):
-    from qpm_reference_bank import resolve_reference_bank
+    from qpm_reference_bank import resolve_reference_bank, DEPLOYMENT, MANIFEST, VIEW_INPUTS
     baseline = resolve_reference_bank(baseline)
+    combined = (baseline / "combined_bank_receipt.json").is_file()
+    if combined:
+        if resolve_reference_bank(DEPLOYMENT) != baseline or Path(out).resolve().is_relative_to(baseline):
+            raise ValueError("Prepare a separate manual view only from the activated combined bank")
+        seal = json.loads((baseline / MANIFEST).read_text())
+        for filename, rec in seal["artifacts"].items():
+            artifact = (baseline / filename).resolve()
+            if not artifact.is_relative_to(baseline) or digest(artifact) != rec["sha256"]:
+                raise ValueError("Combined bank changed before preparing a manual view")
     import qpm_waveform_reference as physical
     from outcome_reference import SOURCES, PANEL_COLUMNS, normalize
     from analyze_csa import stable_hash
@@ -272,6 +358,7 @@ def prepare_cases(baseline, out):
             parse_target(r,baseline,out)
         ids.append(aid)
     meta_fields=["observation_id","physical_run_id","instrument_id","archive_id","chip_lane","run_start_time", "total_reads","mean_read_length_bp","raw_read_accuracy_pct",*SOURCES.values(),*PANEL_COLUMNS]
+    if combined: meta_fields.append("archive_sha256")
     if "analysis_lane_scope" in pq.read_schema(baseline / "csa_ml_dataset.parquet").names:
         meta_fields.append("analysis_lane_scope")
     core=pd.read_parquet(baseline / "csa_ml_dataset.parquet",columns=meta_fields)
@@ -294,6 +381,8 @@ def prepare_cases(baseline, out):
         raise ValueError("Baseline context cache does not match current parser; rebuild must be separately authorized")
     case_rows=[]
     case_records={aid:joblib.load(out / f"{aid}_parsed.joblib") for aid in ids}
+    if any(r["metadata"].get("raw_accuracy_audit",{}).get("policy") != ACCURACY_POLICY for r in case_records.values()):
+        raise ValueError("Cached outcomes predate the explicit accuracy check; use a fresh --out directory")
     manual_physical_runs=manual_target_physical_runs(core,list(case_records.values()))
     for aid in ids:
         r=case_records[aid]
@@ -347,6 +436,7 @@ def prepare_cases(baseline, out):
         if volume_registry.is_file():
             shutil.copy2(volume_registry, project / volume_registry.name)
         new_row=dict(r["row"])
+        if combined: new_row["archive_sha256"] = r["manifest"]["sha256"]
         for column in [*SOURCES.values(),*PANEL_COLUMNS]:
             if isinstance(new_row.get(column),(bool,np.bool_)):
                 # The established core parser serializes booleans as title-case
@@ -368,8 +458,10 @@ def prepare_cases(baseline, out):
         for column in [*SOURCES.values(),*PANEL_COLUMNS]:
             combined_core[column]=combined_core[column].map(normalize)
         combined_core.to_parquet(project / "csa_ml_dataset.parquet",index=False)
-        pd.concat([inv,pd.DataFrame([r["inventory"]])],ignore_index=True).to_csv(project / "csa_inventory.csv",index=False)
-        merged_transfers=pd.concat([transfers,pd.DataFrame([r["manifest"]])],ignore_index=True)
+        case_inventory=inv.loc[inv.archive_id.ne(aid)] if combined else inv
+        case_transfers=transfers.loc[transfers.archive_id.ne(aid)] if combined else transfers
+        pd.concat([case_inventory,pd.DataFrame([r["inventory"]])],ignore_index=True).to_csv(project / "csa_inventory.csv",index=False)
+        merged_transfers=pd.concat([case_transfers,pd.DataFrame([r["manifest"]])],ignore_index=True)
         merged_transfers.to_csv(project / "csa_transfer_manifest.csv",index=False)
         pd.concat([case_bars,r["barcodes"]],ignore_index=True).to_csv(project / "qpm_failure_examples/dna_rna_barcode_counts.csv",index=False)
         pd.concat([case_balance,pd.DataFrame([r["balance"]])],ignore_index=True).to_csv(project / "qpm_failure_examples/dna_rna_balance_by_run.csv",index=False)
@@ -408,6 +500,9 @@ def prepare_cases(baseline, out):
         origin = reference_bank_info(baseline)
         origin.update(isolated_target_observation_id=r["row"]["observation_id"],
                       target_physical_run_removed_from_bank=True, other_manual_targets_excluded=True)
+        if combined:
+            origin.update(isolated_target_archive_sha256=r["manifest"]["sha256"],
+                          view_input_sha256={n: digest(project / n) for n in VIEW_INPUTS})
         (project / "reference_bank_origin.json").write_text(json.dumps(origin,indent=2))
         case_rows.append(r["metadata"])
         print(f"Isolated project ready for {r['metadata']['observation_id']}",flush=True)
@@ -453,7 +548,13 @@ def original_image_cache_valid(report, expected_manifest_sha=None):
 
 def report_cache_matches(log, row, config, report):
     """A cached pre-update report must not hide newly required comparators."""
-    from qpm_dropout_plugin import VERSION as PLUGIN_VERSION
+    from qpm_dropout_plugin import VERSION as PLUGIN_VERSION, COMBINED_VERSION
+    if config.get("combined_fleet_release"):
+        from qpm_reference_bank import combined_source, reference_bank_info
+        source, _ = combined_source(Path(row["project"]), row["observation_id"], verify_view_files=True)
+        if log.get("reference_bank", {}).get("manifest_sha256") != reference_bank_info(source)["manifest_sha256"]:
+            return False
+        PLUGIN_VERSION = COMBINED_VERSION
     comparison = log.get("baseline_comparison", {})
     if (log.get("plugin_version") != PLUGIN_VERSION
             or log.get("archive_sha256") != row["archive_sha256"]
@@ -560,6 +661,8 @@ def run_reports(out, pooled_sensor_comparability_policy=None):
     rows=json.loads((out / "cases.json").read_text())
     logs=[]
     for row in rows:
+        if row.get("raw_accuracy_audit",{}).get("policy") != ACCURACY_POLICY:
+            raise ValueError("Prepared case predates the explicit accuracy check; use a fresh --out directory")
         report,config=manual_report_policy(row,load_config(Path(row["config"])),pooled_sensor_comparability_policy)
         log=None
         if (report / "plugin_run_log.json").exists():

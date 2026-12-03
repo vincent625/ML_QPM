@@ -73,7 +73,7 @@ from csa_low_performance_diagnostics import (
 )
 
 
-from qpm_compact_fleet_report import VERSION
+from qpm_compact_fleet_report import VERSION, COMBINED_VERSION
 SEED = 1729
 
 PALETTE = {
@@ -115,6 +115,9 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "waveform_deviation_weights": {"amplitude": .25, "shape": .25, "timing": .25, "local": .25},
     "historical_fdr_alpha": 0.05,
     "pooled_sensor_comparability_policy": "verified_only",
+    # Opt-in staged fleet release. Earlier bank snapshots remain reproducible.
+    "combined_fleet_release": False,
+    "defer_original_image_publication": False,
     "overrepresentation_ratio_to_survivor_median": 2.5,
     "low_performance_reference": "q05",
     "shared_reference_minimum_percentile": 0.95,
@@ -198,6 +201,8 @@ def load_config(path: Path | None) -> dict[str, Any]:
     if config["low_performance_reference"] not in {"q05", "median"}:
         raise ValueError("low_performance_reference must be q05 or median")
     check_pooled_sensor_policy(config["pooled_sensor_comparability_policy"])
+    if any(type(config[k]) is not bool for k in ("combined_fleet_release","defer_original_image_publication")):
+        raise ValueError("Fleet release/publication configuration must be boolean")
     if not isinstance(config["enable_csa_low_performance_diagnostics"], bool):
         raise ValueError("enable_csa_low_performance_diagnostics must be boolean")
     count = config["internal_permutation_count"]
@@ -225,19 +230,25 @@ def resolve_observation(
     archive_id: str | None,
     run_name: str | None,
 ) -> str:
-    barcodes = pd.read_csv(
-        project / "qpm_failure_examples" / "dna_rna_barcode_counts.csv",
-        usecols=["observation_id", "archive_id", "run_name"],
-        dtype=str,
-    ).drop_duplicates()
+    # A missing barcode table for one run is an outcome, not an absent run.
+    # Always select from retained scopes, including scopes with zero barcode rows.
+    roster = pd.read_parquet(project / "csa_ml_dataset.parquet",
+                             columns=["observation_id", "archive_id"]).astype("string")
     if observation_id:
-        matches = barcodes[barcodes["observation_id"].eq(observation_id)]
+        matches = roster[roster["observation_id"].eq(observation_id)]
     elif archive_id:
-        matches = barcodes[barcodes["archive_id"].eq(archive_id)]
+        matches = roster[roster["archive_id"].eq(archive_id)]
     elif run_name:
-        exact = barcodes[barcodes["run_name"].eq(run_name)]
-        matches = exact if len(exact) else barcodes[
-            barcodes["run_name"].str.contains(re.escape(run_name), case=False, na=False)
+        names = []
+        for source in (project / "csa_inventory.csv",
+                       project / "qpm_failure_examples" / "dna_rna_barcode_counts.csv"):
+            if source.is_file():
+                names.append(pd.read_csv(source, usecols=["archive_id", "run_name"], dtype=str))
+        named = (roster.merge(pd.concat(names).drop_duplicates(), on="archive_id", how="inner")
+                 if names else roster.assign(run_name=pd.NA))
+        exact = named[named["run_name"].eq(run_name)]
+        matches = exact if len(exact) else named[
+            named["run_name"].astype("string").str.contains(re.escape(run_name), case=False, na=False)
         ]
     else:
         raise ValueError("provide --observation-id, --archive-id, or --run-name")
@@ -1607,7 +1618,7 @@ def conclusion_payload(
             ),
         }
     return {
-        "plugin_version": VERSION,
+        "plugin_version": COMBINED_VERSION if (config or {}).get("combined_fleet_release") else VERSION,
         "observation_id": observation_id,
         "generated_utc": utc_now(),
         "materials": materials,
@@ -2132,10 +2143,20 @@ def run_plugin(
     *,
     preloaded_profiles: tuple[pd.DataFrame, dict] | None = None,
 ) -> dict[str, Any]:
-    from qpm_reference_bank import resolve_reference_bank, reference_bank_info
+    from qpm_reference_bank import resolve_reference_bank, reference_bank_info, combined_source, combined_project
     sensor_policy = check_pooled_sensor_policy(config.get("pooled_sensor_comparability_policy", "verified_only"))
     project = resolve_reference_bank(project)
     bank_info = reference_bank_info(project)
+    if combined_project(project):
+        # The bank, rather than a stale client config, selects this release.
+        # Unsealed/partial candidates are rejected, never routed to legacy peers.
+        config = {**config, "combined_fleet_release": True}
+    if config.get("combined_fleet_release"):
+        source, _ = combined_source(project, observation_id, verify_view_files=True)
+        if any(p == output_dir.resolve() or p in output_dir.resolve().parents for p in (source, project)):
+            raise ValueError("A sealed candidate bank is read-only; choose a separate report directory")
+        if Path(str(config.get("reference_low_performance_exclusions"))).resolve()!=(source/"known_low_performance_runs.csv").resolve():
+            raise ValueError("Use the sealed candidate configuration, not an earlier population's reference exclusions")
     start = time.time()
     previous_manifest = output_dir / "qpm_historical_background_manifest.json"
     if previous_manifest.is_file():
@@ -2643,7 +2664,7 @@ def run_plugin(
         barcode_reference_figures,
     )
     run_log = {
-        "plugin_version": VERSION,
+        "plugin_version": (COMBINED_VERSION if config.get("combined_fleet_release") else VERSION),
         "pooled_sensor_comparability_policy": sensor_policy,
         "pooled_sensor_comparability_verified": False,
         "run_metadata": run_metadata,
@@ -2765,10 +2786,11 @@ def parse_args() -> argparse.Namespace:
 
 
 def main() -> None:
-    from qpm_reference_bank import resolve_reference_bank
+    from qpm_reference_bank import resolve_reference_bank, combined_project
     args = parse_args()
     project = resolve_reference_bank(args.project)
-    config = load_config(args.config)
+    combined = combined_project(project)
+    config = load_config(args.config or ((project / "qpm_dropout_plugin_config.json") if combined else None))
     if args.pooled_sensor_comparability_policy is not None:
         config["pooled_sensor_comparability_policy"] = args.pooled_sensor_comparability_policy
     observation_id = resolve_observation(
@@ -2777,6 +2799,8 @@ def main() -> None:
     output_dir = (
         args.output_dir.resolve()
         if args.output_dir
+        else Path(__file__).resolve().parent / "qpm_combined_case_outputs" / project.name / observation_id
+        if combined
         else (args.project / "qpm_dropout_plugin_outputs_assumed_pooled" / observation_id).resolve()
         if config["pooled_sensor_comparability_policy"] == "assume_comparable"
         else project / "qpm_dropout_plugin_outputs" / observation_id

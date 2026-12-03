@@ -244,6 +244,8 @@ def ensure_context_cache(project: Path, workers: int = 8) -> tuple[pd.DataFrame,
         previous = json.loads(manifest_path.read_text())
         if previous.get("input_signatures") == signatures and previous.get("parser_version") == CONTEXT_PARSER_VERSION and previous.get("parser_sha256") == code_hash:
             return pq.read_table(path, use_threads=False).to_pandas(), previous
+    if (project / "reference_bank_manifest.json").is_file() and (project / "combined_bank_receipt.json").is_file():
+        raise ValueError("Sealed combined bank command-context cache is stale; refusing to rewrite it")
     rows, sources = [], []
     with ProcessPoolExecutor(max_workers=workers, mp_context=multiprocessing.get_context("spawn")) as pool:
         jobs = {pool.submit(extract_archive, row): row["archive_id"] for row in records}

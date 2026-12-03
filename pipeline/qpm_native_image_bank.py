@@ -210,8 +210,12 @@ def build_gallery(metric_result, *, report_dir, target_project=None, config=None
     report_dir = Path(report_dir).resolve()
     asset_dir = Path(asset_dir).resolve() if asset_dir else report_dir / "original_images"
     try:
-        bank = load_metric_context()
+        combined=bool((config or {}).get("combined_fleet_release"))
+        if combined and target_project is None:
+            raise ValueError("Combined-fleet original sources require the explicit candidate bank")
         oid = result["observation_id"]
+        from qpm_v30_metrics import combined_metric_context
+        bank = combined_metric_context(target_project,oid) if combined else load_metric_context()
         target = (_new_target(target_project, oid, bank, config or {}) if target_project is not None
                   else bank.rows.get(oid))
         if target is None:
@@ -243,7 +247,7 @@ def build_gallery(metric_result, *, report_dir, target_project=None, config=None
         cell["eligible_measured_peer_scope_count"] = len(candidates)
         for candidate, vote in candidates:
             try:
-                side = _side(candidate, r, report_dir, asset_dir)
+                side = _side(candidate, r, report_dir, asset_dir, project=target_project) if combined else _side(candidate, r, report_dir, asset_dir)
             except (OSError, KeyError, ValueError):
                 continue
             pairs = _matched_pairs(t, side)

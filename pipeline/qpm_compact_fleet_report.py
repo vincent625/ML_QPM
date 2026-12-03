@@ -9,6 +9,8 @@ from qpm_run_mode_policy import barcode_qpm_policy
 
 DISPLAY_VERSION = "0.34.1"
 VERSION = f"qpm-barcode-dropout-plugin-{DISPLAY_VERSION}-original-plugin-images"
+COMBINED_DISPLAY_VERSION = "0.35.0"
+COMBINED_VERSION = "qpm-barcode-dropout-plugin-0.35.0-combined-fleet"
 PRESENTATION_CHANGE = "presentation only: original CSA plugin images for flagged image-derived metrics"
 IMAGE_MANIFEST = "qpm_original_plugin_images.json"
 LAYOUT = Path(__file__).with_name("qpm_compact_fleet_layout.html")
@@ -139,7 +141,7 @@ def publish_case(src,published,dest,*,image_target_project=None,image_config=Non
         flagged_features={r["feature"] for r in result["rows"]
                           if r["status"]=="compared" and r["flag"] in ("above range","below range")}
         gallery=None
-        if flagged_features:
+        if flagged_features and not (image_config or {}).get("defer_original_image_publication"):
             gallery=build_gallery(result,report_dir=dest,target_project=image_target_project,
                                   config=image_config,asset_dir=image_asset_dir)
             if (gallery.get("observation_id")!=meta["observation_id"] or
@@ -156,13 +158,14 @@ def publish_case(src,published,dest,*,image_target_project=None,image_config=Non
     intro="".join('<p class="callout">'+h(n)+'</p>' for n in notes)
     if dropout and low:intro+='<nav class="subnav"><a href="#evidence-dropout">Barcode QPM</a><a href="#evidence-low">Low-performance QPM</a><a href="#metrics">CSA metrics</a></nav>'
     policy_note=('<aside class="assumption"><strong>Conditional pooled calibration.</strong> '+h(ASSUMPTION_NOTE)+'</aside>') if assumed else ''
-    fields=dict(DISPLAY_VERSION=DISPLAY_VERSION,TITLE=h(title),META=h(kicker),READS=h(reads),RUN=h(meta.get("run_name") or meta["observation_id"]),POLICY_NOTE=policy_note,
+    combined=bool((image_config or {}).get("combined_fleet_release"))
+    fields=dict(DISPLAY_VERSION=COMBINED_DISPLAY_VERSION if combined else DISPLAY_VERSION,TITLE=h(title),META=h(kicker),READS=h(reads),RUN=h(meta.get("run_name") or meta["observation_id"]),POLICY_NOTE=policy_note,
         YIELDS=bars(barcode),SHARED="".join(shared) or ("<p>"+h(empty)+"</p>"),NAVLINKS=" ".join(nav),
         BROWSER=intro+"".join(browsers),EXTRA='<div id="metrics">'+metric+'</div>' if metric else "",METHODS="".join(methods))
     template=LAYOUT.read_text(encoding="utf8")
     if set(re.findall(r"@@([A-Z_]+)@@",template))!=set(fields):raise ValueError("Bad report template")
     write(dest/"qpm_dropout_report.html",re.sub(r"@@([A-Z_]+)@@",lambda m:fields[m.group(1)],template))
-    summary=dict(version=VERSION,frozen_score_version=man.get("source_score_version",man["version"]),
+    summary=dict(version=COMBINED_VERSION if combined else VERSION,frozen_score_version=man.get("source_score_version",man["version"]),
         result_score_version=man["version"],pooled_sensor_comparability_policy=mode,observation_id=meta["observation_id"],
         physical_run_id=meta["physical_run_id"],branches=branches,waveform_count=len(numbers),waveform_numbering_status=wave_status,
         waveform_numbering_sha256=sig,report="qpm_dropout_report.html",exported_evidence_records=len(stats),

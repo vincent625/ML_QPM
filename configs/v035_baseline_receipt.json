@@ -1,0 +1,16 @@
+{
+  "schema": "qpm-external-bank-receipt-1",
+  "plugin_version": "0.35.0",
+  "bank_id": "20261201_fleet_combined",
+  "bank_schema": "combined-fleet-bank-1.1.0",
+  "manifest_sha256": "3bc0ad1c4e615114e3e8bdd4923ada733849d6b3c18a074590d4c52b2f69c78a",
+  "sealed_artifacts": 50,
+  "sealed_artifact_bytes": 659929031,
+  "source_archives": 3335,
+  "observations": 2738,
+  "physical_runs": 2335,
+  "instruments": 48,
+  "eligible_reference_physical_runs": 372,
+  "eligible_waveforms": 157126,
+  "eligible_reference_instruments": 20
+}
