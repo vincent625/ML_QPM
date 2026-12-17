@@ -1,0 +1,7 @@
+{
+  "study_path": "/rhome/yanzhu/ML_CSA/genexus_csa_project/qpm_volume_all_operations_20261027_v2",
+  "analysis_run_log_sha256": "c1dcbefa1621f53681c51f443ea79443803b812196a3a6f4e686c50535bfa6a6",
+  "artifact_validation_sha256": "87caf9a0055ba18b8640e6b66bb2954d0619d7ed85aa2d4050be22bce2646da0",
+  "label_basis": "nominal_command_not_measured_delivery",
+  "actual_volume_prediction_validated": false
+}
