@@ -1,0 +1,15 @@
+{
+  "bank_id": "20261201_fleet_combined",
+  "core_complete_sha256": "38b6334add4e5743a842a031840de15cdd3de9273ec2e38fe04bdb8fb732d8c7",
+  "frozen_metric_recipe_parity_sha256": "905ee2648e0229dd6aa4ffb31daf6011516ee918414a9ef06c4c7f3c1bd3d25d",
+  "rankings_sha256": "4cb06e489ad38e7f70eff89f83efc44f70ca92ee4ae77a05c5d7f7471dd527aa",
+  "records": 945,
+  "records_sha256": "f84dfed9b4b4bf0b570139bc91c13300ef006aee4d017e0244fe80a7ae8b9ad1",
+  "schema": "qpm-fleet-source-metrics-v1",
+  "states": {
+    "decoded": 945
+  },
+  "status": "passed",
+  "verified_original_rawtrace": 653,
+  "with_measurements": 742
+}

@@ -1,0 +1,30 @@
+{
+  "all_instruments_includes_target_instrument": true,
+  "catalogues": {
+    "all_instrument": {
+      "physical_signatures": 2254,
+      "timed_signatures": 2244
+    },
+    "same_instrument": {
+      "physical_signatures": 8847,
+      "timed_signatures": 8836
+    }
+  },
+  "eligible_reference_instruments": 20,
+  "eligible_reference_physical_runs": 372,
+  "eligible_reference_waveforms": 157126,
+  "eligible_timed_operations": 157011,
+  "eligible_timed_physical_runs": 372,
+  "excluded_target_waveforms": 34346,
+  "holdout": {
+    "limitation": "Prior recorded run dates are not proof of source availability at report time.",
+    "prior_source_scope_comparisons": 2198,
+    "sibling_same_date_future_and_unqualified_excluded": true,
+    "tested_real_target_scopes": 13
+  },
+  "per_target_prior_date_filter": true,
+  "static_catalogues_are_not_target_prior_counts": true,
+  "status": "passed",
+  "target_waveforms_after_trace_qc": 2341532,
+  "thresholds": "one run allows descriptive waveform; eight physical runs for outcome peers and shape percentile; separate support/calibration requirements"
+}

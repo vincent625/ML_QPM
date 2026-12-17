@@ -1,0 +1,21 @@
+{
+  "csv_sha256": "a32b102e59af4e91e119588147108914d1b068183a9ad4c50712eead1e941658",
+  "missing_peer_coverage_only": 1119,
+  "peer_decisions_sha256": "5ffce9af49e4055c9d1978a6950928729a46fd7281a5063501289657af4a3e15",
+  "peer_matching": "canonical plugin outcome benchmark, base chip/barcode-qualified earlier physical runs; no target or siblings",
+  "physical_runs": 2335,
+  "prior_published_flags": {
+    "barcode_flagged_physical_runs": 158,
+    "catalogue_sha256": "5e5047754a69394f23eb030fa8215f578272f779c39f39aace223b0e859b792c",
+    "low_or_barcode_flagged_physical_runs": 707,
+    "low_physical_runs": 647,
+    "physical_runs": 1789,
+    "publication_audit_sha256": "abb6c72b9d6f3a30d6ce80003a6dc85eb94dde1c529533ca25b2a9bca684939b",
+    "scopes": 2059
+  },
+  "prior_recorded_veto_sha256": "12748b8ee6adab3a0e219b171d6a3b550ce54e405aa13bf6eb62d1ae1e5d5819",
+  "qualification": "Accepted only after chip/lane and barcode guards and sufficient prior compatible peers for all required outcomes. Raw accuracy optional when not measured; any observed low endpoint vetoes all sibling scopes. Unknown is not low or eligible.",
+  "recorded_or_recomputed_low": 776,
+  "runtime_donor_overlay": true,
+  "status": "passed"
+}
