@@ -213,6 +213,34 @@ def combined_metric_context(project, observation_id):
     # physical runs (including renamed exports) are not metric or image peers.
     return replace(ctx, groups={key:[r for r in rows if r["observation_id"] in allowed]
                                 for key, rows in ctx.groups.items()})
+def load_project_metric_context(project, config=None):
+    """Bind compact-report peer data to the target's recorded baseline."""
+    project = Path(project).resolve()
+    origin_path = project / "reference_bank_origin.json"
+    if origin_path.is_file():
+        origin = json.loads(origin_path.read_text())
+        bank_name = origin.get("path")
+        expected = origin.get("manifest_sha256")
+        if not bank_name or not expected or origin.get("status") != "passed":
+            raise ValueError("Target project has no verified reference-bank origin")
+        bank = Path(bank_name).resolve(strict=True)
+        manifest = bank / "reference_bank_manifest.json"
+        if not manifest.is_file() or digest(manifest) != expected:
+            raise ValueError("Target reference-bank manifest does not match its origin")
+        if json.loads(manifest.read_text()).get("validation_status") != "passed":
+            raise ValueError("Target reference bank is not validated")
+    elif (project / "reference_bank_manifest.json").is_file():
+        bank = project
+        if json.loads((bank / "reference_bank_manifest.json").read_text()).get("validation_status") != "passed":
+            raise ValueError("Target reference bank is not validated")
+    else:
+        raise ValueError("Target project has no verified reference-bank origin")
+    config = config or {}
+    return load_metric_context(bank=bank,
+        study=config.get("csa_diagnostic_model_study"),
+        inventory=config.get("csa_diagnostic_plugin_inventory"),
+        rawtrace_guard=config.get("csa_diagnostic_rawtrace_guard"))
+
 
 @lru_cache(maxsize=3)
 def load_metric_context(bank=None,study=None,inventory=None,rawtrace_guard=None):

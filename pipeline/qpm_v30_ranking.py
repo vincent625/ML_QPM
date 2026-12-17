@@ -347,7 +347,7 @@ def _enrich(out, histories, groups, same):
         for r in rows:r.pop("_curve",None)
 
 
-def rank_scope(source_dir, *, dropout, low, limit=5, audit_path=None):
+def rank_scope(source_dir, *, dropout, low, limit=5, audit_path=None, frames_out=None):
     """Replay full frozen operation exports or run immediately after fresh extraction.
 
     Results are JSON-compatible. Optional compressed audit has every in-scope
@@ -399,5 +399,10 @@ def rank_scope(source_dir, *, dropout, low, limit=5, audit_path=None):
             for branch,views in frames.items():
                 for rows in views.values():
                     for r in rows.values():w.writerow({"branch":branch,**r})
-    _enrich(out,paths,gr,same)
+    if frames_out is not None:
+        # The single-pass renderer loads the curves for every visible role
+        # together. Share this scan instead of writing and re-reading an audit.
+        frames_out.update(frames)
+    else:
+        _enrich(out,paths,gr,same)
     return out

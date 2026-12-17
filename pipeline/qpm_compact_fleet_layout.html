@@ -2,9 +2,10 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="author" content="@@PLUGIN_AUTHOR@@">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light">
-<title>@@TITLE@@ · Genexus QPM Sentinel</title>
+<title>@@TITLE@@ · @@PLUGIN_NAME@@ for Genexus</title>
 <style>
 /* Thunderbolt v0.21 compact CSS, adapted for fleet evidence, print and keyboard navigation. */
 :root{--ink:#193737;--muted:#496365;--line:#ccdcd4;--teal:#006c60;--paper:#fff;--pale:#edf4ef}*{box-sizing:border-box}body{margin:0;border-top:5px solid var(--teal);background:#f6f7f3;color:var(--ink);font:15px/1.4 system-ui,-apple-system,'Segoe UI',sans-serif}main{max-width:1410px;padding:22px 34px 18px;margin:auto}header,.titlebar,.cardtop,.tools,.tabs,.legend,.ranks{display:flex;align-items:center;gap:8px;flex-wrap:wrap}header,.titlebar,.cardtop{justify-content:space-between}header{border-bottom:1px solid var(--line);padding-bottom:9px}header nav,.links{display:flex;gap:12px;flex-wrap:wrap}a,summary,.opbtn{color:var(--teal);text-underline-offset:3px}button,summary{cursor:pointer}button,.opbtn{font:600 13px system-ui}.opbtn{background:transparent;border:0;padding:0;text-decoration:underline}.kicker{font-size:11px;letter-spacing:.12em;text-transform:uppercase;font-weight:700;color:var(--teal);margin:12px 0 4px}h1{font:600 clamp(27px,3vw,41px)/1.1 Georgia,serif;letter-spacing:-.035em;margin:4px 0}h2{font-size:19px;margin:3px 0}h3{font-size:17px;margin:0}h4{font-size:13px;margin:8px 0 3px}p{margin:5px 0}.overview{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.25fr);gap:13px;margin:15px 0}.box,.card{background:white;border:1px solid var(--line);border-radius:8px;padding:14px 17px;min-width:0}.box svg{max-width:100%;width:100%;display:block}.box .bars{max-width:470px;margin:auto}.cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.card>svg{width:100%;display:block}.cardtop small{padding:2px 7px;background:#f7edda;color:#68451d;border-radius:10px;font-size:10px;font-weight:650}.meta,.muted,.desc,.legend,.card details,.foot{color:var(--muted);font-size:12px}.card .meta{margin:4px 0}.scores{border-top:1px solid var(--line);display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:5px 0}.scores b{font-size:11px;font-weight:500;color:var(--muted)}.scores strong{font-size:20px;display:block;color:var(--teal);font-variant-numeric:tabular-nums}.auc,.test{font-size:12px}.auc{padding:3px 0}.test{background:var(--pale);border-radius:4px;padding:5px 7px}.tabs,.ranks{gap:3px}.tabs button,.ranks button{border:1px solid var(--line);border-radius:5px;background:white;color:var(--ink);padding:5px 8px}.tabs button[aria-pressed=true]{background:var(--teal);color:white;border-color:var(--teal)}.ranks button[aria-pressed=true]{background:#dfeee5;border-color:var(--teal)}.legend{gap:5px 15px;margin:7px 0}table{border-collapse:collapse;width:100%;font-size:12px;font-variant-numeric:tabular-nums}td,th{text-align:left;padding:5px;border-bottom:1px solid var(--line);vertical-align:top}.tablewrap{overflow:auto;max-height:530px}th{font-weight:650}.callout{border-left:3px solid var(--teal);background:var(--pale);margin:10px 0;padding:6px 10px;font-size:13px}.audit{border-top:1px solid var(--line);padding:9px 0}.audit summary{font-weight:650}.audit details{margin:6px 0}.box small{display:block}.section{margin:14px 0}button:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid #c58614;outline-offset:2px}footer{color:var(--muted);font-size:11px;margin-top:8px}[hidden]{display:none!important}svg text{pointer-events:none}
@@ -30,17 +31,16 @@
 </style>
 </head>
 <body><a class="skip-link" href="#case-evidence">Skip to investigation</a><main>
-<header><b>Genexus <span class="muted">/ QPM Sentinel case summary · v@@DISPLAY_VERSION@@</span></b><nav aria-label="Report files">@@NAVLINKS@@</nav></header>
+<header><b>@@PLUGIN_NAME@@ <span class="muted">/ Genexus case summary · v@@DISPLAY_VERSION@@</span></b><nav aria-label="Report files">@@NAVLINKS@@</nav></header>
 <div class="kicker">@@META@@</div><h1>@@TITLE@@</h1><p>@@READS@@</p><p class="meta" id="case-name">@@RUN@@</p>
 @@POLICY_NOTE@@
 <div class="overview">
   <section class="box"><h2>Barcode yield</h2><p class="muted">Reads on a linear scale from zero. DNA and RNA are assessed separately; controls excluded from grouping.</p>@@YIELDS@@</section>
   <section class="box"><h2>Where did the signals appear?</h2>@@SHARED@@</section>
 </div>
-<div id="case-evidence">@@BROWSER@@</div>
+<div id="case-evidence">@@BROWSER@@@@METHODS@@</div>
 @@EXTRA@@
-<details class="audit"><summary>Methods, run information &amp; source data</summary>@@METHODS@@</details>
-<footer>Diagnostic leads are not causes or measurements of delivered volume. No instrument settings were changed.</footer>
+<footer>@@PLUGIN_NAME@@ · Author: @@PLUGIN_AUTHOR@@<br>Diagnostic leads are not causes or measurements of delivered volume. No instrument settings were changed.</footer>
 </main>
 <noscript><p class="callout">The initial evidence is available without JavaScript. To explore additional positions, enable JavaScript or open the evidence statistics above.</p></noscript>
 <script>

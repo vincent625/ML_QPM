@@ -97,7 +97,7 @@ def load_policy(project: Path, overrides: dict | None = None) -> dict:
     return policy
 
 
-def load_outcome_table(project: Path, policy: dict) -> pd.DataFrame:
+def load_outcome_table(project: Path, policy: dict, reference_qualification=None, target_id=None) -> pd.DataFrame:
     path = project / "csa_ml_dataset.parquet"
     schema = set(pq.read_schema(path).names)
     requested = ["observation_id", "physical_run_id", "instrument_id", "chip_lane",
@@ -128,6 +128,27 @@ def load_outcome_table(project: Path, policy: dict) -> pd.DataFrame:
         table[f"{material}_barcode_count"] = raw.map(normalize)
     from qpm_reference_qualification import load_reference_qualification
     qualification, _ = load_reference_qualification(project, policy.get("reference_qualification_overrides"))
+    if reference_qualification is not None:
+        keys = ['observation_id', 'physical_run_id', 'archive_id']
+        sealed = reference_qualification
+        if (not set(keys + ['reference_eligible', 'qualification_reasons', 'evaluated_lane_count']).issubset(sealed.columns)
+                or sealed[keys].isna().any().any() or sealed.observation_id.duplicated().any()):
+            raise ValueError('invalid sealed outcome qualification')
+        eligible = sealed.reference_eligible.astype(str).str.lower()
+        if not eligible.isin(['true', 'false']).all():
+            raise ValueError('invalid sealed outcome eligibility')
+        sealed = sealed[keys + ['qualification_reasons', 'evaluated_lane_count']].assign(sealed_eligible=eligible.eq('true'))
+        lookup = table[keys].merge(sealed, on=keys, how='left', validate='one_to_one')
+        historical = table.observation_id.ne(target_id)
+        if lookup.loc[historical, 'sealed_eligible'].isna().any():
+            raise ValueError('sealed outcome qualification missing or identity mismatch')
+        qualification = qualification.copy()
+        mapping = lookup.loc[historical].set_index('observation_id').sealed_eligible
+        mask = qualification.observation_id.isin(mapping.index)
+        qualification.loc[mask, 'reference_eligible'] = qualification.loc[mask, 'observation_id'].map(mapping).astype(bool)
+        indexed = lookup.set_index('observation_id')
+        for field in ['qualification_reasons', 'evaluated_lane_count']:
+            qualification.loc[mask, field] = qualification.loc[mask, 'observation_id'].map(indexed[field])
     table = table.drop(columns=["reference_eligible", "qualification_reasons", "evaluated_lane_count"], errors="ignore")
     table = table.merge(qualification[["observation_id", "reference_eligible", "qualification_reasons", "evaluated_lane_count"]],
                         on="observation_id", how="left", validate="one_to_one")
@@ -244,16 +265,18 @@ def benchmark_table(table: pd.DataFrame, target_id: str, policy: dict) -> tuple[
 
 
 def build_outcome_benchmark(project: Path, target_id: str, overrides: dict | None = None,
-                            *, reference_qualification_overrides: dict | None = None):
+                            *, reference_qualification_overrides: dict | None = None, reference_qualification=None):
     policy = load_policy(project, overrides)
     if reference_qualification_overrides is not None:
         policy["reference_qualification_overrides"] = reference_qualification_overrides
-    result = benchmark_table(load_outcome_table(project, policy), target_id, policy)
+    result = benchmark_table(load_outcome_table(project, policy, reference_qualification, target_id), target_id, policy)
     inputs = [project / "csa_ml_dataset.parquet",
               project / "qpm_failure_examples" / "dna_rna_balance_by_run.csv",
               project / "qpm_failure_examples" / "dna_rna_barcode_counts.csv",
               Path(__file__).resolve().parent / "qpm_reference_qualification.py",
               Path(__file__).resolve()]
+    if reference_qualification is not None:
+        inputs.append(project / "csa_reference_qualification.csv")
     qualification_policy = project / "reference_qualification_policy.json"
     if qualification_policy.exists():
         inputs.append(qualification_policy)

@@ -709,17 +709,23 @@ def plot_comparison(output, summary, tests, mapped, histories, palette, lineage=
     return selections
 
 
-def write_comparison(output_dir, lineage, evidence_by_material, mapped_by_material, target,
-                     same_scores, same_coverage, same_members, same_metadata,
-                     cross_scores, cross_coverage, cross_members, cross_metadata, config, palette):
-    tests = pd.concat(evidence_by_material.values(), ignore_index=True) if evidence_by_material else pd.DataFrame()
-    mapped = pd.concat(mapped_by_material.values(), ignore_index=True) if mapped_by_material else pd.DataFrame()
+def comparison_histories(lineage, mapped, target, same_scores, cross_scores, config):
+    """Shared numerical history frames, independent of figure or HTML generation."""
     histories = {"same_instrument": enrich_history(target, same_scores, config),
                  "cross_instrument": enrich_history(target, cross_scores, config)}
     affected_present = not lineage.empty and "path_status" in lineage and lineage.path_status.eq("failed").any()
     for mode in MODES[1:]:
         histories[mode] = annotate_history_scope(add_history_distances(histories[mode], mode), mapped,
                                                 affected_present=affected_present)
+    return histories
+
+
+def write_comparison(output_dir, lineage, evidence_by_material, mapped_by_material, target,
+                     same_scores, same_coverage, same_members, same_metadata,
+                     cross_scores, cross_coverage, cross_members, cross_metadata, config, palette):
+    tests = pd.concat(evidence_by_material.values(), ignore_index=True) if evidence_by_material else pd.DataFrame()
+    mapped = pd.concat(mapped_by_material.values(), ignore_index=True) if mapped_by_material else pd.DataFrame()
+    histories = comparison_histories(lineage, mapped, target, same_scores, cross_scores, config)
     coverages = {"same_instrument": same_coverage, "cross_instrument": cross_coverage}
     members = {"same_instrument": same_members, "cross_instrument": cross_members}
     metadata = {"same_instrument": same_metadata, "cross_instrument": cross_metadata}

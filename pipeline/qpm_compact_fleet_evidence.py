@@ -28,6 +28,7 @@ def equal(x,y):return x is y if None in (x,y) else math.isclose(float(x),float(y
 def text(x):return str(x or '').replace('_',' ')
 def label(r):
     g=(r.get('group') or '').split('|'); s=g[1] if len(g)>1 and not g[1].startswith('Other:') else text(re.sub(r'_[0-9a-f]{12}$','…',r['step']))
+    s=r.get("safe_step") or s
     vol=q.num(r.get('volume')); act={'aspirate':'aspiration','dispense':'dispense'}.get(r.get('operation'),r.get('operation') or 'operation')
     return s[:1].upper()+s[1:]+' · '+(f'{vol:g} µL ' if vol is not None else '')+act
 def path(r,low):return 'Run-level target · no barcode attribution' if low else (r['material']+' '+r['path'].replace('barcode:','BC ')).strip() or 'Path unavailable'
@@ -275,6 +276,24 @@ def overview(views,ids,audit,exact,numbers,branch,low):
         parts.append(f'</tbody></table></div><p class="meta">{min(len(ids),3)} of {len(ids)} shared '+('events' if low else 'workflow groups')+' shown. Agreement is not independent replication.</p>')
     return ''.join(parts)
 
+def timeline(audit, exact, numbers, branch):
+    """Show the chronology of displayed operations without inventing timestamps."""
+    rows = {}
+    for view in audit.values():
+        for oid, row in view.items():
+            if oid in exact and row.get('op') is not None:
+                rows.setdefault(oid, row)
+    ordered = sorted(rows.values(), key=clockkey)
+    if not ordered:
+        return '<section class="box"><h3>Workflow timeline and matched event</h3><p>No numbered operations are available for this scope.</p></section>'
+    entries = []
+    for row in ordered:
+        entries.append('<li>' + jump(row, exact, numbers, branch) + ' <span>' + esc(debug(row)) +
+                       ' · ' + esc(label(row)) + '</span></li>')
+    return ('<section class="box workflow-timeline"><h3>Workflow timeline and matched event</h3>'
+            '<p>Displayed operations are ordered by debug index. Select a waveform to compare the exact operation across available views; chronology does not establish cause.</p>'
+            '<ol>' + ''.join(entries) + '</ol></section>')
+
 def methods(rows,views,low):
     seen={};positions=defaultdict(list)
     for r in rows:
@@ -295,11 +314,12 @@ STATS_FIELDS=('op','op_id','step','stage','path','material','operation','volume'
               'mean_rank','rank','tie_n','tier','auc','p','q','test_status','test_reason','n_affected','n_surviving',
               'n_reference','n_instruments','n_cal','n_bg','background_median','background_q95','mask','reason','elapsed_target','elapsed_reference')
 
-def render(src,published,low=False,numbers=None,branch_id='barcode',*,assumed=False):
+def render(src,published,low=False,numbers=None,branch_id='barcode',*,assumed=False,prepared=None):
     """Return offline evidence browser, overview, methods, and displayed immutable-audit rows."""
     if not re.fullmatch(r'[a-z][a-z0-9_-]*',branch_id):raise ValueError('Unsafe branch ID')
     src,published=Path(src),Path(published);numbers={} if numbers is None else numbers
-    views,audit=data(src,published,low);names=list(views);gallery,ids,exact=modes(views,audit,low)
+    views,audit=prepared if prepared is not None else data(src,published,low)
+    names=list(views);gallery,ids,exact=modes(views,audit,low)
     waves(src,gallery,low)
     notes=dict(NOTES)
     if low:
@@ -310,7 +330,7 @@ def render(src,published,low=False,numbers=None,branch_id='barcode',*,assumed=Fa
     slots=''.join(f'<button type="button" data-branch="{branch_id}" data-slot-button="{n}" aria-label="Display position {n}" aria-pressed="{str(n==1).lower()}">{n}</button>' for n in range(1,max(sizes.values())+1))
     legend=('<b style="color:#006c60">━ exact target</b>' if low else '<b style="color:#bb4b0c">━ affected target</b><b style="color:#a9401e">┄ affected median</b><b style="color:#0875a6">┄ surviving median</b>')+' <b>·· historical median</b> <b style="color:#785f19">▰ historical 5th–95th</b>'
     heading='Low-performance QPM evidence' if low else 'Barcode dropout / imbalance QPM evidence'
-    out=[f'<section id="evidence-{branch_id}" data-qpm-branch="{branch_id}"><div class="titlebar"><h2>{heading}</h2><div class="tabs" aria-label="Evidence view">{buttons}</div></div><div class="tools"><span class="meta">Display position</span><div class="ranks">{slots}</div></div><p class="desc" id="explain-{branch_id}" data-explain="" aria-live="polite">{esc(notes["independent"])}</p><div class="legend">QPM response (y) vs. normalized operation progress (x) · {legend}</div>']
+    out=[f'<section id="evidence-{branch_id}" data-qpm-branch="{branch_id}"><div class="titlebar"><h2>{heading}</h2></div>' + timeline(audit, exact, numbers, branch_id) + f'<h3>Workflow evidence explorer</h3><div class="tabs" aria-label="Evidence view">{buttons}</div><div class="tools"><span class="meta">Display position</span><div class="ranks">{slots}</div></div><p class="desc" id="explain-{branch_id}" data-explain="" aria-live="polite">{esc(notes["independent"])}</p><div class="legend">QPM response (y) vs. normalized operation progress (x) · {legend}</div>']
     stats=[];branch='low' if low else 'dropout'
     for mode,by in gallery.items():
         for i in range(sizes[mode]):

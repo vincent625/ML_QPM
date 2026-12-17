@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Lineage-aware QPM barcode-dropout diagnostic plugin.
+"""SeqClue: Genexus barcode and run performance diagnostics.
 
 The MVP operates on a parsed CSA project. It diagnoses one physical-run/lane
 observation at a time, using same-run surviving barcode paths as the primary
@@ -73,7 +73,8 @@ from csa_low_performance_diagnostics import (
 )
 
 
-from qpm_compact_fleet_report import VERSION, COMBINED_VERSION
+from qpm_compact_fleet_report import PLUGIN_NAME, PLUGIN_AUTHOR, VERSION, COMBINED_VERSION
+__author__ = PLUGIN_AUTHOR
 SEED = 1729
 
 PALETTE = {
@@ -126,6 +127,9 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "minimum_volume_training_runs_per_level": 8,
     "internal_permutation_count": 2000,
     "enable_csa_low_performance_diagnostics": True,
+    "csa_diagnostic_model_study": None,
+    "csa_diagnostic_plugin_inventory": None,
+    "csa_diagnostic_rawtrace_guard": None,
 }
 
 
@@ -205,6 +209,9 @@ def load_config(path: Path | None) -> dict[str, Any]:
         raise ValueError("Fleet release/publication configuration must be boolean")
     if not isinstance(config["enable_csa_low_performance_diagnostics"], bool):
         raise ValueError("enable_csa_low_performance_diagnostics must be boolean")
+    for key in ("csa_diagnostic_model_study", "csa_diagnostic_plugin_inventory", "csa_diagnostic_rawtrace_guard"):
+        if config[key] is not None and (not isinstance(config[key], str) or not config[key].strip()):
+            raise ValueError(f"{key} must be a nonempty path string or null")
     count = config["internal_permutation_count"]
     if isinstance(count, bool) or not isinstance(count, int) or not 100 <= count <= 100000:
         raise ValueError("internal_permutation_count must be an integer between 100 and 100000")
@@ -1618,6 +1625,8 @@ def conclusion_payload(
             ),
         }
     return {
+        "plugin_name": PLUGIN_NAME,
+        "author": PLUGIN_AUTHOR,
         "plugin_version": COMBINED_VERSION if (config or {}).get("combined_fleet_release") else VERSION,
         "observation_id": observation_id,
         "generated_utc": utc_now(),
@@ -1966,7 +1975,8 @@ def make_html_report(
     report = f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>CSA diagnostic investigation — {html.escape(observation_id)}</title>
+<meta name="author" content="{PLUGIN_AUTHOR}">
+<title>{PLUGIN_NAME} · CSA diagnostic investigation — {html.escape(observation_id)}</title>
 <style>
 :root{{--ink:#264653;--teal:#2A9D8F;--gold:#E9C46A;--orange:#F4A261;--coral:#E76F51;--paper:#FCFCF8;--grid:#D9DED9}}
 body{{font-family:Arial,sans-serif;background:var(--paper);color:var(--ink);margin:0;line-height:1.45}}
@@ -1990,7 +2000,7 @@ img{{width:100%;height:auto;border:1px solid var(--grid);background:white}}
 @media(max-width:760px){{.run-info-grid{{grid-template-columns:repeat(2,minmax(0,1fr))}} main{{padding:16px}}}}
 @media(max-width:420px){{.run-info-grid{{grid-template-columns:minmax(0,1fr)}} .run-info-grid div:nth-child(n+5){{grid-column:span 1}}}}
 </style></head><body><main>
-<h1>CSA performance and QPM dropout/imbalance diagnostic</h1>
+<h1>{PLUGIN_NAME} · Run performance and barcode diagnostics</h1>
 <p class="subtitle"><code>{html.escape(observation_id)}</code> · focus material: {html.escape(focus_material or "none")}</p>
 {run_metadata_html(conclusions.get('run_metadata', {}))}
 <p>QPM trigger: {trigger_text}. Low-performance checks: absolute chip/lane read minimum, plus matched-peer {html.escape(conclusions['qpm_trigger']['performance_boundary'])} where available. Missing references do not mean normal performance.</p>
@@ -2066,7 +2076,7 @@ img{{width:100%;height:auto;border:1px solid var(--grid);background:white}}
 <a href="qpm_volume_proxies.csv">Volume proxy audit</a>
 <a href="diagnostic_workflow.json">Detection and explanation routing</a>
 </p>
-</main></body></html>"""
+<footer>{PLUGIN_NAME} · Author: {PLUGIN_AUTHOR}</footer></main></body></html>"""
     path = output_dir / "qpm_detailed_measurement_report.html"
     path.write_text(report, encoding="utf-8")
     return path
@@ -2142,6 +2152,7 @@ def run_plugin(
     config: dict[str, Any],
     *,
     preloaded_profiles: tuple[pd.DataFrame, dict] | None = None,
+    measurements_only: bool = False,
 ) -> dict[str, Any]:
     from qpm_reference_bank import resolve_reference_bank, reference_bank_info, combined_source, combined_project
     sensor_policy = check_pooled_sensor_policy(config.get("pooled_sensor_comparability_policy", "verified_only"))
@@ -2217,7 +2228,9 @@ def run_plugin(
     # This diagnostic layer must not depend on usable QPM or barcode waveforms.
     # Its model-level priorities are not per-case causes or a tuning ranking.
     try:
-        csa_diagnostics = build_low_performance_diagnostics(
+        # SeqClue evaluates the current CSA panel in its own stage. The older
+        # low-performance panel is only used by the compatibility publisher.
+        csa_diagnostics = {} if measurements_only else build_low_performance_diagnostics(
             project, observation_id, archive_path, output_dir, trigger, config)
     except (OSError, ValueError, KeyError, TypeError) as exc:
         diagnostic_warning = f"CSA low-performance diagnostics unresolved ({type(exc).__name__}): {exc}"
@@ -2468,6 +2481,18 @@ def run_plugin(
         if mapped_by_material
         else pd.DataFrame()
     )
+    if measurements_only:
+        # Stop at the measured data boundary, before any legacy case renderer.
+        from seqclue_pipeline.qpm_analysis import save_measurements
+        save_measurements(output_dir, lineage, all_evidence, all_mapped, target_profiles,
+            same_scores, same_coverage, same_members, full_cross_scores, full_cross_coverage,
+            full_cross_members, config)
+        return json_ready(dict(observation_id=observation_id, qpm_trigger=trigger,
+            archive_id=manifest.get("archive_id"), archive_sha256=manifest.get("sha256"),
+            waveform_component_calibration=profiles[1].get("deviation_calibration", {}) if profiles is not None else {},
+            waveform_reference=waveform_metadata, cross_reference=full_cross_metadata,
+            barcode_outcome_history=barcode_history_metadata, reference_bank=bank_info,
+            warnings=warnings, generated_utc=utc_now(), runtime_seconds=time.time()-start))
     baseline_comparison = write_comparison(
         output_dir, lineage, evidence_by_material, mapped_by_material, target_profiles,
         same_scores, same_coverage, same_members, same_metadata,
@@ -2664,6 +2689,8 @@ def run_plugin(
         barcode_reference_figures,
     )
     run_log = {
+        "plugin_name": PLUGIN_NAME,
+        "author": PLUGIN_AUTHOR,
         "plugin_version": (COMBINED_VERSION if config.get("combined_fleet_release") else VERSION),
         "pooled_sensor_comparability_policy": sensor_policy,
         "pooled_sensor_comparability_verified": False,
@@ -2771,7 +2798,8 @@ def run_plugin(
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Diagnose barcode-associated QPM waveform divergence for one CSA observation."
+        description=f"{PLUGIN_NAME} for Genexus: investigate barcode yield and run performance using QPM and CSA evidence.",
+        epilog=f"Author: {PLUGIN_AUTHOR}"
     )
     parser.add_argument("--project", type=Path, default=Path(__file__).resolve().parent)
     selectors = parser.add_mutually_exclusive_group(required=True)
@@ -2806,7 +2834,7 @@ def main() -> None:
         else project / "qpm_dropout_plugin_outputs" / observation_id
     )
     log = run_plugin(project, observation_id, output_dir, config)
-    print(json.dumps(json_ready({"plugin_version": log["plugin_version"], "observation_id": observation_id,
+    print(json.dumps(json_ready({"plugin_name": PLUGIN_NAME, "author": PLUGIN_AUTHOR, "plugin_version": log["plugin_version"], "observation_id": observation_id,
                                "report": log["outputs"]["report"], "qpm_operations_scored": log["qpm_operations_scored"],
                                "shared_reference_operations_scored": log["shared_reference_operations_scored"],
                                "runtime_seconds": log["runtime_seconds"], "warnings": log["warnings"]}), indent=2))

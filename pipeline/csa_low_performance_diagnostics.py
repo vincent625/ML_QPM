@@ -110,13 +110,13 @@ def _fingerprint(path: Path) -> str | None:
 
 
 def _inventory_path(config: dict) -> Path:
-    return Path(config.get("csa_diagnostic_plugin_inventory", ROOT / "update_results_20261027_gx8_v2/plugin_inventory/primary_archive_plugin_inventory.csv"))
+    return Path((config.get("csa_diagnostic_plugin_inventory") or ROOT / "update_results_20261027_gx8_v2/plugin_inventory/primary_archive_plugin_inventory.csv"))
 
 
 def diagnostic_input_fingerprints(project: Path, config: dict) -> dict:
     """Shared batch/manual cache inputs, including deliberately absent sources."""
     project = Path(project)
-    study = Path(config.get("csa_diagnostic_model_study", STUDY))
+    study = Path((config.get("csa_diagnostic_model_study") or STUDY))
     paths = [Path(__file__), ROOT / "csa_root_cause_hypotheses.py", ROOT / "train_multimodal_csa.py", ROOT / "outcome_reference.py",
         ROOT / "qpm_reference_qualification.py", ROOT / "qpm_grouping_runtime.py", project / "csa_ml_dataset.parquet",
         project / "qpm_failure_examples/dna_rna_balance_by_run.csv",
@@ -650,7 +650,7 @@ def build_low_performance_diagnostics(project: Path, observation_id: str, archiv
         return finish()
     if not triggered: return finish()
     result["status"] = "unresolved"
-    study = Path(config.get("csa_diagnostic_model_study", STUDY))
+    study = Path((config.get("csa_diagnostic_model_study") or STUDY))
     result["top5_ml_metrics"], result["top5_ml_policy"] = _top5_feature_priority(study / "feature_rankings.csv")
     result["root_cause_contributors"], result["root_cause_ranking_policy"] = _ranked_feature_priority(study / "feature_rankings.csv", 10)
     if result["root_cause_ranking_policy"]["status"] != "available":
@@ -670,7 +670,7 @@ def build_low_performance_diagnostics(project: Path, observation_id: str, archiv
     result["warnings"].extend(extracted["warnings"])
     result["target_source_status"] = {k: extracted[k] for k in ["rawtrace_status", "rawtrace_images", "rawtrace_reseq_images", "chip_status", "chip_original_fields"]}
     result["rawtrace_source_image_manifest"] = extracted["image_composition"]
-    study = Path(config.get("csa_diagnostic_model_study", STUDY))
+    study = Path((config.get("csa_diagnostic_model_study") or STUDY))
     feature_path, component_path = study / "training_dataset.parquet", study / "component_importance.csv"
     if component_path.is_file():
         result["input_source_hashes"][str(component_path)] = _sha(component_path)

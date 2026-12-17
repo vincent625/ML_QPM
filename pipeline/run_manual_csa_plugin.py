@@ -203,10 +203,8 @@ def parse_target(record, baseline, out):
 
     params = root_params(record["local_path"])
     expname = params.get("expName", "")
-    device = re.search(r"GNXS[-_](VC\d+|\d{4})", expname, re.I)
-    if not device:
-        raise ValueError("Instrument identity cannot be recovered safely")
-    label = "gnxs-"+device.group(1).lower()
+    from qpm_instrument_identity import instrument_from_run_name
+    label = instrument_from_run_name(expname)
     hosts = pd.read_csv(baseline / "csa_inventory.csv").hostname.unique()
     matches = [h for h in hosts if h.split(".")[0].lower() == label]
     hostname = matches[0] if len(matches) == 1 else label
@@ -546,6 +544,29 @@ def original_image_cache_valid(report, expected_manifest_sha=None):
         return False
 
 
+def sequencing_flow_cache_valid(report, compact, row):
+    """Require the live diagnostic, its exact source and the matching trace reference."""
+    from qpm_compact_fleet_report import TRACE_SEVERITIES, flow_trace_dependencies
+    from qpm_sequencing_flow import VERSION as FLOW_VERSION
+    try:
+        flow = compact["sequencing_flow"]
+        if flow["severity"] in TRACE_SEVERITIES:
+            if not isinstance(flow.get("trace"), dict):
+                return False
+            if any(flow[key] != expected for key, expected in flow_trace_dependencies().items()):
+                return False
+        elif any(key in flow for key in ("trace", "trace_reference_sha256", "trace_module_sha256")):
+            return False
+        return (flow["version"] == FLOW_VERSION
+                and flow["source_sha256"] == row["archive_sha256"]
+                and flow["status"] != "unverified_archive"
+                and compact["observation_id"] == row["observation_id"]
+                and compact == json.loads((report / "qpm_compact_manifest.json").read_text(encoding="utf8"))
+                and compact["report_sha256"] == digest(report / "qpm_dropout_report.html"))
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+
+
 def report_cache_matches(log, row, config, report):
     """A cached pre-update report must not hide newly required comparators."""
     from qpm_dropout_plugin import VERSION as PLUGIN_VERSION, COMBINED_VERSION
@@ -563,7 +584,23 @@ def report_cache_matches(log, row, config, report):
             or {x.get("baseline_id") for x in comparison.get("summary", [])}
                != {"within_run", "same_instrument", "cross_instrument"}):
         return False
-    hashes = log.get("code_sha256", {})
+    compact = log.get("compact_report")
+    if not sequencing_flow_cache_valid(report, compact, row):
+        return False
+    from qpm_extra_diagnostics import cache_valid as signals_cache_valid
+    if not signals_cache_valid(compact, row):
+        return False
+    from qpm_mechanisms import cache_valid as diagnosis_cache_valid
+    if not diagnosis_cache_valid(compact, row):
+        return False
+    detail = report / "qpm_csa_details.html"
+    if (compact.get("csa_details") != detail.name or not detail.is_file()
+            or compact.get("csa_details_sha256") != digest(detail)):
+        return False
+    # The flow report extension is versioned independently of the sealed score release.
+    hashes = {**log.get("code_sha256", {}),
+              **compact["sequencing_flow"].get("trace_module_sha256", {}),
+              "qpm_sequencing_flow.py": compact["sequencing_flow"].get("module_sha256")}
     if not {"qpm_baseline_comparison.py", "qpm_trace_quality.py", "qpm_reference_qualification.py", "qpm_run_metadata.py",
             "csa_low_performance_diagnostics.py", "qpm_same_run_curves.py", "qpm_command_elapsed.py",
             "qpm_elapsed_comparison.py", "qpm_compact_graphics.py", "qpm_compact_fleet_evidence.py",
@@ -672,7 +709,7 @@ def run_reports(out, pooled_sensor_comparability_policy=None):
             else:
                 print(f"Refreshing stale plugin report for {row['hostname']}",flush=True)
         if log is None:
-            print(f"Running current plugin for {row['hostname']} / {row['observation_id']}",flush=True)
+            print(f"Running SeqClue for {row['hostname']} / {row['observation_id']}",flush=True)
             log=run_plugin(Path(row["project"]),row["observation_id"],report,config)
         logs.append({"observation_id":row["observation_id"],"report":log["outputs"]["report"],"branch":log["report_branch"],"warnings":log["warnings"],"pooled_sensor_comparability_policy":config['pooled_sensor_comparability_policy']})
         print(f"Report complete: {log['report_branch']}",flush=True)
@@ -681,7 +718,9 @@ def run_reports(out, pooled_sensor_comparability_policy=None):
 
 
 def main():
-    p=argparse.ArgumentParser()
+    from qpm_compact_fleet_report import PLUGIN_NAME, PLUGIN_AUTHOR
+    p=argparse.ArgumentParser(description=f"{PLUGIN_NAME} for Genexus: inspect CSA archives and generate local diagnostic reports.",
+                              epilog=f"Author: {PLUGIN_AUTHOR}")
     p.add_argument("--input-dir",type=Path,required=True)
     p.add_argument("--out",type=Path,required=True)
     p.add_argument("--stage",choices=["inspect","prepare","reports","all"],default="inspect")

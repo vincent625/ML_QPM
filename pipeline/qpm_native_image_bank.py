@@ -14,7 +14,7 @@ from pathlib import Path
 from statistics import median
 
 from qpm_v30_metrics import (DEFAULT_BANK, MATCH, _new_target, _signature_matches,
-                             finite, load_metric_context)
+                             finite, load_metric_context, load_project_metric_context)
 
 VERSION = "qpm-archived-plugin-images-1.1"
 FAMILIES = {"rawtrace", "autocal", "bubbleplots", "chip_diagnostics"}
@@ -192,7 +192,7 @@ def _base(r):
             "target": None, "peer": None, "pairs": [], "peer_pool_count": int(r.get("peer_runs") or 0)}
 
 
-def build_gallery(metric_result, *, report_dir, target_project=None, config=None, asset_dir=None):
+def build_gallery(metric_result, *, report_dir, target_project=None, config=None, asset_dir=None, metric_context=None):
     """Build an offline, JSON-safe original-file index; leave all saved scores unchanged."""
     result = {"version": VERSION, "observation_id": metric_result.get("observation_id"), "features": {}}
     flagged = [r for r in metric_result.get("rows", ()) if r.get("status") == "compared" and r.get("flag") in STATES]
@@ -215,7 +215,8 @@ def build_gallery(metric_result, *, report_dir, target_project=None, config=None
             raise ValueError("Combined-fleet original sources require the explicit candidate bank")
         oid = result["observation_id"]
         from qpm_v30_metrics import combined_metric_context
-        bank = combined_metric_context(target_project,oid) if combined else load_metric_context()
+        bank = metric_context or (combined_metric_context(target_project,oid) if combined else
+                load_project_metric_context(target_project, config) if target_project is not None else load_metric_context())
         target = (_new_target(target_project, oid, bank, config or {}) if target_project is not None
                   else bank.rows.get(oid))
         if target is None:

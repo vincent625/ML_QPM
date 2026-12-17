@@ -71,6 +71,8 @@ class CandidateIndex:
         frame = profiles[0]
         self.hashes = pd.util.hash_pandas_object(frame[CANDIDATE_KEYS], index=False).to_numpy()
         self.targets = frame.groupby("observation_id", sort=False).indices
+        self.physical_runs = (frame.groupby("physical_run_id", sort=False).indices
+                              if "physical_run_id" in frame else {})
         if qualified_references_only:
             if "reference_eligible" not in frame:
                 raise ValueError("Outcome-qualified prefilter requires verified historical eligibility")
@@ -83,8 +85,14 @@ class CandidateIndex:
     def view(self, observation_id):
         frame, metadata = self.profiles
         targets = self.targets.get(observation_id, np.array([], dtype=int))
+        siblings = np.array([], dtype=int)
         if len(targets):
-            parts = [targets] + [self.candidates.get(key, np.array([], dtype=int)) for key in np.unique(self.hashes[targets])]
+            if self.physical_runs:
+                run_ids = frame.iloc[targets].physical_run_id.dropna().unique()
+                siblings = np.unique(np.concatenate([self.physical_runs[run] for run in run_ids])) if len(run_ids) else siblings
+            # Calibration block counts need all target-run siblings. They are
+            # never historical votes: reference matching excludes this run.
+            parts = [targets, siblings] + [self.candidates.get(key, np.array([], dtype=int)) for key in np.unique(self.hashes[targets])]
             positions = np.unique(np.concatenate(parts))
         else:
             # An empty target must still produce an unresolved report; its
@@ -94,10 +102,29 @@ class CandidateIndex:
         note = dict(method="exact_physical_key_superset", keys=CANDIDATE_KEYS,
                     original_profile_rows=len(frame), candidate_profile_rows=len(result),
                     target_profile_rows=len(targets), all_target_rows_preserved=True,
+                    target_physical_run_profile_rows=len(siblings) if self.physical_runs else len(targets),
+                    all_target_physical_run_siblings_preserved=bool(self.physical_runs),
                     historically_qualified_candidates_only=self.qualified_references_only,
                     full_reference_matching_and_exclusions_unchanged=True,
                     driver_sha256=file_sha256(Path(__file__)))
         return result, {**metadata, "batch_candidate_prefilter": note}
+
+
+def load_batch_profiles(project, config):
+    """Apply live reference qualification before any irreversible prefilter.
+
+    Frozen eligibility can differ from the current grouping policy in either
+    direction. Keep every target/profile row here; the candidate index may then
+    discard only currently ineligible history or physically incompatible rows.
+    This same ordering applies to the bank and reconciled isolated CSA views.
+    """
+    from qpm_waveform_reference import load_profiles
+    profiles = load_profiles(Path(project))
+    if config.get("barcode_grouping_method") == "allocation_gap":
+        from qpm_grouping_runtime import load_runtime_qualification, apply_runtime_qualification
+        qualification, metadata = load_runtime_qualification(Path(project), config)
+        profiles = apply_runtime_qualification(profiles, qualification, metadata)
+    return profiles
 
 
 def task_roster(screen, bank, output):
@@ -382,7 +409,7 @@ def summarize(output, runs, tasks, results, plan):
 <p>Each report retains all three baseline comparisons and up to five evidence panels per comparison, with Er72 exclusions and full physical matching. Operation indices are scope-local, not comparable clocks across lanes. Outcome-qualified history is empirical, not certified fault-free.</p>
 <p>CSA-wide low-performance clues (for example RawTrace and chip diagnostics) are reported separately from QPM localization. An empirical metric outlier is not a proven cause or a per-run estimate of lost reads; missing views and inadequate compatible history remain unresolved.</p>
 <p><a href="physical_run_qpm_results.csv">Physical-run results CSV</a> · <a href="scope_qpm_results.csv">Scope results CSV</a> · <a href="progress.json">Batch status and provenance</a></p>
-<label for="search">Filter by date, instrument, chip, assay, flag, or QPM finding</label><br><input id="search" type="search" placeholder="e.g. gnxs-0073, dropout, insufficient, GX9"><p id="counter">{len(runs)} physical runs</p>
+<label for="search">Filter by date, instrument, chip, assay, flag, or QPM finding</label><br><input id="search" type="search" placeholder="e.g. dropout, insufficient, GX9"><p id="counter">{len(runs)} physical runs</p>
 <div class="scroll"><table><thead><tr>{''.join(f'<th>{label}</th>' for label in ['Date','Instrument','Chip','Assay / panel','Outcome flags','Progress','QPM evidence category','Separate CSA diagnostic status','Run, potential steps & reports'])}</tr></thead><tbody id="rows">{''.join(cards)}</tbody></table></div>
 <p class="muted">Updated {progress['updated_utc']}. Refresh this page while the batch runs. Frozen reference bank: {html.escape(plan['reference_bank'])}. Plugin: {html.escape(plan['plugin_version'])}.</p>
 <script>document.getElementById('search').addEventListener('input',function(){{const q=this.value.toLowerCase();let count=0;for(const r of document.querySelectorAll('#rows tr')){{r.hidden=!r.dataset.search.includes(q);if(!r.hidden)count++}}document.getElementById('counter').textContent=count+' physical runs'}});</script></body></html>'''

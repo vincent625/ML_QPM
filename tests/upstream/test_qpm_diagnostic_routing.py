@@ -12,6 +12,7 @@ import pandas as pd
 from qpm_dropout_plugin import (
     build_diagnostic_workflow, diagnostic_workflow_html, make_html_report,
 )
+from qpm_run_mode_policy import apply_run_mode_policy
 
 
 def lineage(classes=None):
@@ -32,13 +33,13 @@ def trigger(*, dropout=False, imbalance=False, absolute_low=False, low_outcomes=
         reasons.append("below_chip_lane_total_read_criterion")
     if low_outcomes:
         reasons.append("low_peer_relative_performance")
-    return dict(has_dropout=dropout, has_imbalance=imbalance,
+    return apply_run_mode_policy(dict(has_dropout=dropout, has_imbalance=imbalance,
                 below_chip_lane_read_criterion=absolute_low, low_outcomes=low_outcomes,
                 reasons=reasons, run_qpm=bool(reasons), performance_boundary="q05",
                 chip_lane_read_criterion=dict(total_read_criterion_status=absolute_status,
                     low_performance_trigger=absolute_low, chip_type="GX9", evaluated_lane_count=1,
                     total_reads_value=10_000_000 if absolute_low else 60_000_000,
-                    total_reads_threshold=50_000_000))
+                    total_reads_threshold=50_000_000)), "sampleToReport")
 
 
 def csa(status="diagnostic_clues_found", count=5):
@@ -267,7 +268,8 @@ class ReportPartLayoutTests(unittest.TestCase):
     def test_coexisting_issues_keep_two_parts_and_the_qpm_only_barcode_guard(self):
         document, calls = self.render(trigger(dropout=True, imbalance=True, absolute_low=True))
         self.assertEqual(calls, 1)
-        self.assertIn("For dropout or imbalance, potential reasons come from QPM evidence only", document)
+        self.assertIn("QPM only — mapped affected/surviving barcode paths", document)
+        self.assertIn("Barcode dropout/imbalance QPM investigation is restricted", document)
         self.assertIn("UNIQUE_ML_PART", document)
 
     def test_no_trigger_keeps_qpm_audit_without_ml_part(self):

@@ -1,14 +1,22 @@
-# QPM Sentinel for Genexus
+# SeqClue for Genexus
 
-**v0.35.0 · Private/internal research and engineering prototype**
+**v0.36.0 · Formerly QPM Sentinel · Private/internal research and engineering prototype**
 
-A sequencing run can pass its total-read target while individual barcodes lose most of their reads. Another run can produce too few reads even though its barcode yields are balanced. QPM Sentinel investigates these as **two different problems**.
+A sequencing run can pass its total-read target while individual barcodes lose most of their reads. Another run can produce too few reads even though its barcode yields are balanced. SeqClue investigates these as **two different problems**.
 
-Qualitative Pipetting Monitoring (QPM) records aspiration and dispense waveforms across thousands of workflow operations. Sentinel connects those debug-log traces to barcode paths, sequencing outcomes and plugin measurements in a Genexus Customer Support Archive (CSA). The result is a local HTML report that shows **what differed, when it first appeared in the available data, and what evidence supports or weakens that lead**. It does not change instrument settings or establish root cause.
+Qualitative Pipetting Monitoring (QPM) records aspiration and dispense waveforms across thousands of workflow operations. SeqClue connects those traces to barcode paths, sequencing outcomes and plugin measurements in a Genexus Customer Support Archive (CSA). The local report shows **what differed, when it first appeared, and what evidence supports or weakens that lead**. It does not change instrument settings or establish root cause.
 
 [See the features](#visual-guide) · [Try the synthetic demo](#quick-start-no-csa-required) · [Read a report](#how-to-read-a-report) · [See the results](#what-the-studies-found) · [Run on an approved CSA](docs/usage.md)
 
-## What's new in v0.35.0
+## What's new in v0.36.0
+
+- **One command for a new CSA or a fleet.** [run_plugin.py](pipeline/run_plugin.py) uses one reporting pipeline for both. It generates reports directly from numerical evidence, without opening earlier HTML reports.
+- **Two pages per case.** Start with `report.html` for the screening reason and leading evidence. Open `detail.html` for interactive QPM rankings, matched waveforms, coverage and CSA comparisons. Use `results.json` for structured results.
+- **More low-read evidence.** Review ranked metrics together with sequencing flow per active lane, vacuum and library-preparation checks, including temperature. Missing evidence remains unresolved.
+
+[v0.36 setup and limitations](docs/v0.36.0.md) · [Source modules](pipeline/seqclue_pipeline/) · [Portable tests](tests/)
+
+## v0.35 reference bank and synthetic demo
 
 - **Try the ranked-step report:** download [the standalone synthetic HTML](examples/synthetic_rank_report.html) and open it in your browser. In **Independent discovery**, position 2 can show a different operation in each comparison; in **Matched events**, the operation stays fixed across columns. Switch to **Later support** to see a subsequent step without opening another report. The plots and numbers in the demo are invented. [Report guide](docs/v0.35-report.md)
 - **Use the correct baseline:** the combined cohort spans **3,335 archives, 2,335 physical runs and 48 instruments**. The actual waveform reference contains **157,126 eligible waveforms from 372 runs on 20 instruments**. Those are fleet totals, not the number of historical peers available for any one operation. Git includes the [pinned baseline receipt](configs/v035_baseline_receipt.json) and a [local verifier](docs/v0.35-baseline.md), **not** the production bank.
@@ -126,6 +134,7 @@ Majority-class baselines were **20.0–21.1%**. A separate Extra Trees regressio
 
 | I have… | Where to start |
 | --- | --- |
+| A single CSA or the retained fleet and approved private inputs | [SeqClue v0.36](docs/v0.36.0.md): use `python pipeline/run_plugin.py --help` to see both modes. |
 | A folder of new CSA files | [Manual replay](pipeline/run_manual_csa_plugin.py): use `--stage inspect` for an inventory; a full replay needs a compatible private reference bank. |
 | A prepared project and an observation, archive or run identifier | [Report entry point](pipeline/qpm_dropout_plugin.py): choose one selector and a private output directory. |
 | No instrument data | Open the [interactive sample report](examples/synthetic_rank_report.html), run the synthetic scorer above, or run the [packaged tests](tests/). None requires instrument access. |
@@ -138,4 +147,4 @@ Majority-class baselines were **20.0–21.1%**. A separate Extra Trees regressio
 - **Reproducibility:** Record the code revision, configuration, target archive hash and reference-bank manifest with a private report. No customer archives, original run images, individual reports, trained model binaries or production baselines are distributed here. Only load private model/cache files from trusted sources.
 - **Next validation:** Compare leads against blinded engineering reviews and independently measured transfer volumes; measure review time, false alarms and unresolved cases in a pilot. The software tests do not establish diagnostic sensitivity, cost savings or clinical suitability.
 
-**Project team:** Yan Zhu and Chao Wang. See the [private/internal use notice](NOTICE.md) before redistribution.
+**SeqClue author:** Yan Zhu. **Project team:** Yan Zhu and Chao Wang. See the [private/internal use notice](NOTICE.md) before redistribution.

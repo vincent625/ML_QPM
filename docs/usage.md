@@ -1,5 +1,7 @@
 # Running locally
 
+For the **SeqClue v0.36 single-archive and fleet commands**, start with [the current guide](v0.36.0.md). The earlier commands below are retained for existing deployments.
+
 Use Python 3.11 with the pinned packages in `requirements.txt`. Start with `python examples/synthetic_deviation.py` if you do not have approved data. The synthetic result needs neither a model download nor an instrument connection.
 
 For v0.35, see [how to verify the separately supplied production baseline](v0.35-baseline.md) and [how to open the ranked-step report demo](v0.35-report.md). The prebuilt synthetic HTML works offline without installing Python.
