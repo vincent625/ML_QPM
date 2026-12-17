@@ -2,8 +2,8 @@ cff-version: 1.2.0
 message: "For internal attribution; this is a prototype, not a peer-reviewed publication."
 title: "SeqClue for Genexus"
 type: software
-version: "0.37.0"
-date-released: "2026-12-16"
+version: "0.38.0"
+date-released: "2026-12-17"
 authors:
   - family-names: Zhu
     given-names: Yan

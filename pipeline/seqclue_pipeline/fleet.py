@@ -48,6 +48,8 @@ def check_plan(cache, ref):
             raise ValueError("Unverified checkpoint migration")
         ref.imported = json.loads(migration.read_bytes())["imported"]
         return "verified_036_and_037_numeric_checkpoints"
+    if getattr(ref, "replay_path", None) is not None:
+        return "verified_038_compact_replay"
     return "verified_036_numeric_checkpoint" if legacy else "verified_037_numeric_checkpoint"
 
 
@@ -177,7 +179,7 @@ def publish_fleet(cache, output, workers, *, watch=False, reference, refresh=Fal
     existing_count = sum(1 for d in dest.glob("obs_*") if d.is_dir())
     if not (output / "cases.csv").exists():
         index(output, reports, errors, "checking sources")
-    _counts = totals(_ref.path)
+    _counts = totals(_ref.replay_path or _ref.path)
     print("Diagnostic references verified; generating reports", flush=True)
     with cf.ProcessPoolExecutor(max_workers=workers, mp_context=multiprocessing.get_context("fork")) as pool:
         while True:

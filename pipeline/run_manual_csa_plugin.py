@@ -324,6 +324,9 @@ def manual_target_physical_runs(core, records):
     excluded={r["row"]["physical_run_id"] for r in records}
     ids={r["row"]["archive_id"] for r in records}
     excluded.update(core.loc[core.archive_id.isin(ids),"physical_run_id"])
+    if "archive_sha256" in core:
+        hashes={r.get("manifest", {}).get("sha256") for r in records} - {None, ""}
+        excluded.update(core.loc[core.archive_sha256.isin(hashes),"physical_run_id"])
     times=pd.to_datetime(core.run_start_time,utc=True,errors="coerce",format="mixed")
     for r in records:
         time=pd.to_datetime(r["row"].get("run_start_time"),utc=True,errors="coerce")
@@ -331,6 +334,46 @@ def manual_target_physical_runs(core, records):
             mask=core.instrument_id.eq(r["row"]["instrument_id"])&times.eq(time)
             excluded.update(core.loc[mask,"physical_run_id"])
     return excluded
+
+
+def _stage_timing_history(baseline, project, donors, *, compact):
+    """Seed the isolated timing cache, never treating a donor slice as a full target."""
+    from qpm_command_elapsed import CACHE_NAME, MANIFEST_NAME
+    if not compact:
+        for name in (CACHE_NAME, MANIFEST_NAME):
+            if (baseline / name).is_file():
+                shutil.copy2(baseline / name, project / name)
+        return
+
+    # A compact bank can contain only *some* of a returning target's commands.
+    # Removing just its manifest entry would duplicate keys on append; removing
+    # just the table rows would cause the timing extractor to skip that target.
+    from collections import Counter
+    import pyarrow as pa
+    import pyarrow.compute as pc
+
+    source = baseline / CACHE_NAME
+    metadata = json.loads((baseline / MANIFEST_NAME).read_bytes())
+    if digest(source) != metadata["cache_sha256"]:
+        raise ValueError("Unverified compact timing cache")
+    if any((project / name).exists() or (project / name).is_symlink()
+           for name in (CACHE_NAME, MANIFEST_NAME)):
+        raise FileExistsError("Choose a fresh isolated timing directory")
+    table = pq.read_table(source, use_threads=False)
+    ids = table.column("archive_id")
+    table = table.filter(pc.is_in(ids, value_set=pa.array(sorted(donors), type=ids.type)))
+    history = [a for a in metadata["archives"] if a["archive_id"] in donors]
+    if ({a["archive_id"] for a in history} != donors or len(history) != len(donors)
+            or set(pc.unique(table.column("archive_id")).to_pylist()) != donors):
+        raise ValueError("Incomplete compact timing history")
+    target = project / CACHE_NAME
+    pq.write_table(table, target, compression="zstd")
+    metadata.update(archives=history, operations=len(table),
+                    verified_operations=pc.sum(table.column("command_elapsed_verified")).as_py() or 0,
+                    operation_status_counts=Counter(table.column("command_elapsed_status").to_pylist()),
+                    compact_cache_sha256=metadata["cache_sha256"], cache_sha256=digest(target),
+                    missing_archive_records=[])
+    (project / MANIFEST_NAME).write_text(json.dumps(metadata, sort_keys=True))
 
 
 def prepare_cases(baseline, out):
@@ -418,10 +461,6 @@ def prepare_cases(baseline, out):
         for name in ["qpm_trace_quality.parquet", "qpm_trace_quality_manifest.json"]:
             if (baseline / name).exists():
                 shutil.copy2(baseline / name, project / name)
-        from qpm_command_elapsed import CACHE_NAME as ELAPSED_CACHE, MANIFEST_NAME as ELAPSED_MANIFEST
-        for name in [ELAPSED_CACHE, ELAPSED_MANIFEST]:
-            if (baseline / name).is_file():
-                shutil.copy2(baseline / name, project / name)
         for name in ["outcome_reference_policy.json","qpm_waveform_reference_policy.json","qpm_dropout_plugin_config.json"]:
             shutil.copy2(baseline/name,project/name)
         qualification_policy = baseline / "reference_qualification_policy.json"
@@ -465,7 +504,7 @@ def prepare_cases(baseline, out):
         pd.concat([case_balance,pd.DataFrame([r["balance"]])],ignore_index=True).to_csv(project / "qpm_failure_examples/dna_rna_balance_by_run.csv",index=False)
         pd.concat([case_waves,r["qpm"].reindex(columns=wave_fields)],ignore_index=True).to_parquet(project / "qpm_operation_waveforms.parquet",index=False)
         pd.concat([case_context,r["context"]],ignore_index=True).to_parquet(project / "qpm_physical_operation_context.parquet",index=False)
-        ids_in_waves=set(case_waves.archive_id)|{aid}
+        ids_in_waves=case_archive_ids.union(r["qpm"].get("archive_id", []))
         selected=merged_transfers[merged_transfers.archive_id.isin(ids_in_waves)].drop_duplicates("archive_id")
         cache=json.loads(json.dumps(context_meta))
         # Bank signatures were checked at validation; the normal cache loader
@@ -478,13 +517,16 @@ def prepare_cases(baseline, out):
             return [a.sha256,info.st_size,info.st_mtime_ns]
         cache["input_signatures"]={a.archive_id:signature(a) for a in selected.itertuples()}
         cache["archives"]=[entry for entry in cache["archives"] if entry["archive_id"] in case_archive_ids and entry["archive_id"] != aid]
-        cache["archives"].append({"archive_id":aid,"sha256":r["manifest"]["sha256"],"size_bytes":r["inventory"]["size_bytes"],
-                                  "mtime_ns":Path(r["manifest"]["local_path"]).stat().st_mtime_ns,"status":"parsed","operations":len(r["context"])})
+        if aid in ids_in_waves:
+            cache["archives"].append({"archive_id":aid,"sha256":r["manifest"]["sha256"],"size_bytes":r["inventory"]["size_bytes"],
+                                      "mtime_ns":Path(r["manifest"]["local_path"]).stat().st_mtime_ns,"status":"parsed","operations":len(r["context"])})
         cache["operations"]=len(case_context)+len(r["context"])
         (project / "qpm_physical_operation_context_manifest.json").write_text(json.dumps(cache,indent=2))
         # Work only on this isolated copy. Retain compatible bank timing and
         # add the new target's matched command/reply intervals from its CSA.
         from qpm_command_elapsed import ensure_target_command_elapsed_cache
+        _stage_timing_history(baseline, project, case_archive_ids,
+                              compact=combined and bool(seal.get("compact_source_sha256")))
         ensure_target_command_elapsed_cache(project, archive_ids={aid}, workers=2)
         cfg=json.loads((project / "qpm_dropout_plugin_config.json").read_text())
         if r["row"]["analysis_lane_scope"] == "combined_multilane":

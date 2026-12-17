@@ -19,6 +19,7 @@ import qpm_reference_bank as reference
 # Independent release pin: do not trust a hash supplied by the bank containing
 # the serialized estimators. Updating a release requires reviewing the new pin.
 CORE_SHA256 = "3bc0ad1c4e615114e3e8bdd4923ada733849d6b3c18a074590d4c52b2f69c78a"
+COMPACT_SHA256 = "5386d8827b8be8d5913e482b67184ded6a364cf098daeedd99356c47fe771fd3"
 CORE_ID = "20261201_fleet_combined"
 MODEL_DIR = "volume_ml_models"
 REGISTRY = "qpm_nominal_volume_model.json"
@@ -40,8 +41,19 @@ def _sealed_json(root, name, digest):
     return json.loads(path.read_bytes())
 
 
-def _core(path):
-    doc = _sealed_json(path, reference.MANIFEST, CORE_SHA256)
+def roster_digest(digest):
+    """Only this independently pinned projection shares the full bank's CSA roster."""
+    return CORE_SHA256 if digest == COMPACT_SHA256 else digest
+
+
+def _core(path, digest=None):
+    digest = CORE_SHA256 if digest is None else digest
+    if digest not in (CORE_SHA256, COMPACT_SHA256):
+        raise ValueError("Unverified QPM release checksum")
+    doc = _sealed_json(path, reference.MANIFEST, digest)
+    if digest == COMPACT_SHA256 and (doc.get("compact_source_sha256") != CORE_SHA256
+            or doc.get("compact_revision") != "seqclue-qpm-compact-v1"):
+        raise ValueError("Incorrect compact bank lineage")
     if (doc["validation_status"] != "passed" or doc["bank_id"] != CORE_ID
             or path.name != CORE_ID):
         raise ValueError("Unverified source QPM bank")
@@ -80,11 +92,12 @@ def _models(core, doc, study=None):
 def _inventory(root):
     """Reconstruct the release inventory from pinned evidence, not its own manifest."""
     core = root / "core" / CORE_ID
-    doc = _core(core)
+    digest = reference.file_sha256(_regular(core, reference.MANIFEST))
+    doc = _core(core, digest)
     _, files = _models(core, doc, root / MODEL_DIR)
     expected = {str(Path("core") / CORE_ID / name): r["sha256"]
                 for name, r in doc["artifacts"].items()}
-    expected[str(Path("core") / CORE_ID / reference.MANIFEST)] = CORE_SHA256
+    expected[str(Path("core") / CORE_ID / reference.MANIFEST)] = digest
     expected.update({str(Path(MODEL_DIR) / name): sha for name, sha in files.items()})
     for name, sha in expected.items():
         if reference.file_sha256(_regular(root, name)) != sha:
@@ -93,7 +106,8 @@ def _inventory(root):
         if path.is_symlink() or (not path.is_dir() and path != root / "manifest.json"
                                  and str(path.relative_to(root)) not in expected):
             raise ValueError(f"Unexpected QPM asset: {path.name}")
-    return dict(format="seqclue-qpm-bank-v1", core_id=CORE_ID, core_sha256=CORE_SHA256,
+    version = "seqclue-qpm-bank-v2" if digest == COMPACT_SHA256 else "seqclue-qpm-bank-v1"
+    return dict(format=version, core_id=CORE_ID, core_sha256=digest,
                 eligible_waveforms=doc["eligible_waveforms"],
                 waveform_reference_runs=doc["eligible_reference_physical_runs"],
                 qualification_sha256=doc["artifacts"]["waveform_reference_qualification.csv"]["sha256"],
@@ -146,7 +160,9 @@ def build(source: Path, dest: Path) -> Path:
 def activate(dest: Path) -> Path:
     """Process-local only: no changes to the legacy active_reference_bank.json."""
     core = validate(dest)
-    reference._packaged.set((core, CORE_SHA256, core.parents[1] / MODEL_DIR))
+    digest = reference.file_sha256(core / reference.MANIFEST)
+    _core(core, digest)
+    reference._packaged.set((core, digest, core.parents[1] / MODEL_DIR))
     return core
 
 

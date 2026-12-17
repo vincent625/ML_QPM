@@ -65,7 +65,11 @@ class Reference:
         import pyarrow
         pyarrow.set_cpu_count(1)
         pyarrow.set_io_thread_count(1)
-        return CandidateIndex(load_batch_profiles(self.path, self.config), qualified_references_only=True)
+        profiles = load_batch_profiles(self.path, self.config)
+        if getattr(self, "replay_path", None) is not None:
+            from .compact_replay import ReplayIndex, full_target_profiles
+            return ReplayIndex(full_target_profiles(self.replay_path, self.config), profiles)
+        return CandidateIndex(profiles, qualified_references_only=True)
 
     def validate(self, raw, log, metrics):
         meta = json.loads((raw / "run_metadata.json").read_text())

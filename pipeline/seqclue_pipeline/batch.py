@@ -41,8 +41,12 @@ def run(folder, workers=8, *, pilot=False, reference=None):
     fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     print("Verifying bank and roster", flush=True)
     if reference is None:
-        from .banks import open_banks
-        reference = open_banks()
+        from .banks import DEFAULT_TARGETS, open_banks
+        reference = open_banks(targets=DEFAULT_TARGETS)
+    from .qpm_bank import COMPACT_SHA256, CORE_SHA256
+    compact = reference.digest == COMPACT_SHA256
+    if compact and getattr(reference, "replay_path", None) is None:
+        raise ValueError("Fleet scoring requires full replay inputs, not just the compact bank")
     _ref = reference
     active = sorted(_ref.tasks)
     if pilot:
@@ -53,9 +57,15 @@ def run(folder, workers=8, *, pilot=False, reference=None):
                "seqclue_pipeline/screening.py", "seqclue_pipeline/batch.py")]
     plan = dict(bank=_ref.digest, qpm_bank=_ref.qpm_digest, scopes=len(_ref.tasks), runs=len(_ref.times),
                 code={str(p.relative_to(root)):file_sha256(p) for p in sources})
-    if (folder / "plan.json").exists() and json.loads((folder / "plan.json").read_text()) != plan:
-        raise ValueError("Measurement plan has changed. Choose a new folder.")
-    save(folder / "plan.json", plan)
+    if compact:
+        plan["replay_source"] = CORE_SHA256
+        plan["code"]["seqclue_pipeline/compact_replay.py"] = file_sha256(root / "seqclue_pipeline/compact_replay.py")
+    if (folder / "plan.json").exists():
+        from .plan import compatible
+        if not compatible(folder / "plan.json", plan):
+            raise ValueError("Measurement plan has changed. Choose a new folder.")
+    else:
+        save(folder / "plan.json", plan)
     pending = [(oid, folder / oid) for oid in active if not (folder / oid / "case.json").is_file()]
     done = len(active) - len(pending)
     failed = []

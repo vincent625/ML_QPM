@@ -20,6 +20,7 @@ from qpm_trace_quality import VERSION as QUALITY_VERSION
 from qpm_v30_metrics import decode_source_metrics, _metadata
 
 from .csa_bank import make_record
+from .qpm_bank import roster_digest
 
 
 def _quality(project, meta, parser):
@@ -56,7 +57,7 @@ def _trace(meta, screen, flow, path):
 def extract(bank, project, oid, trigger):
     """Only trust a target already verified and isolated by the SeqClue intake."""
     source, allowed = combined_source(project, oid, verify_view_files=True)
-    if file_sha256(source / MANIFEST) != bank.source_digest or allowed is None or oid in allowed:
+    if roster_digest(file_sha256(source / MANIFEST)) != bank.source_digest or allowed is None or oid in allowed:
         raise ValueError("Wrong or unverified single-CSA view")
     df = _metadata(project)
     scope = df.loc[df.observation_id.eq(oid)]

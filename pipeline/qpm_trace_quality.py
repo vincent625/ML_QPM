@@ -173,6 +173,11 @@ def ensure_trace_quality_cache(project, workers=8):
     old_sources = {row["archive_id"]: row for row in previous.get("archives", [])}
     reusable = {aid for aid, signature in signatures.items()
                 if previous.get("input_signatures", {}).get(aid) == signature and old_sources.get(aid, {}).get("status") == "parsed"}
+    if packaged:
+        # A resubmitted archive can match its original hash, size and mtime.
+        # The bank may retain only its eligible traces. Always read the full
+        # incoming target (including exclusions) and never reread a donor.
+        reusable &= sealed
     jobs = [record for record in records if record["archive_id"] not in reusable]
     missing = ids - set(signatures)
     if packaged and (missing or not sealed.issubset(reusable)):

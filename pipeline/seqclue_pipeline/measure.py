@@ -18,6 +18,11 @@ INPUTS = ("run_metadata.json", "outcome_reference_summary.csv", "barcode_dropout
 
 
 def measure(ref, oid, dest, *, index=None, incoming=None):
+    from .qpm_bank import COMPACT_SHA256
+    if incoming is None and ref.digest == COMPACT_SHA256:
+        from .compact_replay import ReplayIndex
+        if getattr(ref, "replay_path", None) is None or not isinstance(index, ReplayIndex):
+            raise ValueError("The compact bank is history only; complete fleet target inputs are required")
     project = incoming.project if incoming else ref.path
     config = ref.config
     if incoming:

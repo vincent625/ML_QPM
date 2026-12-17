@@ -1,6 +1,6 @@
 # SeqClue for Genexus
 
-**v0.37.0 · Formerly QPM Sentinel · Private/internal research and engineering prototype**
+**v0.38.0 · Formerly QPM Sentinel · Private/internal research and engineering prototype**
 
 A sequencing run can pass its total-read target while individual barcodes lose most of their reads. Another run can produce too few reads even though its barcode yields are balanced. SeqClue investigates these as **two different problems**.
 
@@ -8,9 +8,33 @@ Qualitative Pipetting Monitoring (QPM) records aspiration and dispense waveforms
 
 [See the features](#visual-guide) · [Try the synthetic demo](#quick-start-no-csa-required) · [Read a report](#how-to-read-a-report) · [See the results](#what-the-studies-found) · [Run on an approved CSA](docs/usage.md)
 
-## What's new in v0.37.0
+## Run SeqClue v0.38.0
 
-- **Two private reference banks.** The QPM bank bundles waveforms, timing and nominal-volume models. The numerical CSA bank supports comparisons without retrieving prior archives or images. Neither bank is distributed here.
+This checkout contains the source and [synthetic demo](#quick-start-no-csa-required). A real CSA requires the approved **QPM_Bank** and **CSA_Bank** pair. They contain internal run data and trained models. Keep them outside the checkout, in approved private storage.
+
+On Linux with Python 3.11, replace `/approved/seqclue_038` with the folder containing both banks:
+
+```bash
+python -m pip install -r requirements.txt
+python pipeline/verify_install.py --banks /approved/seqclue_038
+python pipeline/run_plugin.py --banks /approved/seqclue_038 --csa /path/to/run.ChipLane1_Final.CSA.txz --output /private/output/new-case
+```
+
+Use a new output folder. Open **report.html** for the summary, **detail.html** for comparisons or **results.json** for structured results. The standalone CLI is not an on-instrument installer.
+
+![How SeqClue investigates barcode imbalance and low performance](docs/assets/SeqClue_v0.38.0_workflow.png)
+
+[Editable workflow slide](docs/assets/SeqClue_v0.38.0_workflow.pptx) · [PDF](docs/assets/SeqClue_v0.38.0_workflow.pdf) · [Setup and limitations](docs/v0.38.0.md)
+
+## What's new in v0.38.0
+
+- **Compact QPM bank.** Storage fell from 640.6 to 76.1 MiB (88.1% smaller), retaining 157,126 eligible reference operations, 372 contributing physical runs and all 55 programmed-volume models. The CSA bank is unchanged.
+- **Complete incoming targets.** Even when a prior donor is submitted again, the plugin reads the complete target, including timing and trace exclusions, and excludes that physical run from its own history.
+- **Local verification.** Both external banks are checked before analysis. New cases do not need the previous full bank, donor archives or an instrument connection. The full historical replay is a separate internal workflow.
+
+## Previous release: v0.37.0
+
+- **Two private reference banks.** The QPM bank bundles waveforms, timing and nominal-volume models. The numerical CSA bank supports comparisons without retrieving prior archives or images. The original v0.37 banks were distributed separately.
 - **More comparable measurements.** The CSA panel uses all eligible earlier physical runs with matching chip and assay type across instruments. In an offline replay, 328 of 841 low-read cases had at least one comparable top-ten metric, up from 69. That measures coverage, not diagnostic accuracy.
 - **One severity-ordered summary.** Flow, vacuum, library preparation and model-related findings share a common layout. Open **Detailed report →** at the top for interactive QPM views, coverage and all CSA comparisons.
 
@@ -134,7 +158,7 @@ Majority-class baselines were **20.0–21.1%**. A separate Extra Trees regressio
 
 | I have… | Where to start |
 | --- | --- |
-| A single CSA or the retained fleet and approved private inputs | [SeqClue v0.37](docs/v0.37.0.md): use `python pipeline/run_plugin.py --help` to see both modes. |
+| A single CSA or the retained fleet and approved private inputs | [SeqClue v0.38](docs/v0.38.0.md): use `python pipeline/run_plugin.py --help` to see both modes. |
 | A folder of new CSA files | [Manual replay](pipeline/run_manual_csa_plugin.py): use `--stage inspect` for an inventory; a full replay needs a compatible private reference bank. |
 | A prepared project and an observation, archive or run identifier | [Report entry point](pipeline/qpm_dropout_plugin.py): choose one selector and a private output directory. |
 | No instrument data | Open the [interactive sample report](examples/synthetic_rank_report.html), run the synthetic scorer above, or run the [packaged tests](tests/). None requires instrument access. |
@@ -144,7 +168,7 @@ Majority-class baselines were **20.0–21.1%**. A separate Extra Trees regressio
 ## Verification and limits
 
 - **Portable checkout:** To repeat the tests on Linux, install pytest in the environment above and run `PYTHONPATH=pipeline python -m pytest -q tests`. See the [v0.35 verification notes](docs/v0.35.0.md) for what the source-only release does and does not verify.
-- **Reproducibility:** Record the code revision, configuration, target archive hash and reference-bank manifest with a private report. No customer archives, original run images, individual reports, trained model binaries or production baselines are distributed here. Only load private model/cache files from trusted sources.
+- **Reproducibility:** Record the code revision, configuration, target archive hash and reference-bank manifest with a private report. Never post bank data, input archives or real reports to a public repository.
 - **Next validation:** Compare leads against blinded engineering reviews and independently measured transfer volumes; measure review time, false alarms and unresolved cases in a pilot. The software tests do not establish diagnostic sensitivity, cost savings or clinical suitability.
 
 **SeqClue author:** Yan Zhu. **Project team:** Yan Zhu and Chao Wang. See the [private/internal use notice](NOTICE.md) before redistribution.

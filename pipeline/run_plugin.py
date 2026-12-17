@@ -25,7 +25,11 @@ def main(argv=None):
     parser.add_argument("--banks", type=Path, default=DEFAULT_BANKS,
                         help="Release directory containing QPM_Bank and CSA_Bank")
     parser.add_argument("--targets", type=Path, help="Private numerical target records for --fleet only")
+    parser.add_argument("--replay-bank", type=Path,
+                        help="Verified full v0.37 QPM_Bank for --fleet target inputs only")
     args = parser.parse_args(argv)
+    if args.replay_bank and not args.fleet:
+        parser.error("--replay-bank requires --fleet")
     if args.refresh_layout and not args.fleet:
         parser.error("--refresh-layout requires --fleet")
     os.umask(0o077)
@@ -40,7 +44,12 @@ def main(argv=None):
         from seqclue_pipeline import batch, fleet
         if args.follow and not (cache / "plan.json").is_file():
             parser.error("--follow requires an existing measurement plan")
-        ref = open_banks(bank, targets=targets)
+        ref = open_banks(bank, targets=targets, replay=args.replay_bank)
+        if ref.replay_path is not None:
+            replay_root = ref.replay_path.parents[1]
+            if any(p.is_relative_to(replay_root) or replay_root.is_relative_to(p)
+                   for p in folders):
+                parser.error("Keep the full replay source separate from the compact banks and outputs")
         if not args.follow:
             batch.run(cache, args.workers, reference=ref)
         fleet.publish_fleet(cache, output, args.workers, watch=args.follow, reference=ref,
