@@ -1,6 +1,6 @@
 # Running locally
 
-For the **SeqClue v0.36 single-archive and fleet commands**, start with [the current guide](v0.36.0.md). The earlier commands below are retained for existing deployments.
+For the **SeqClue v0.37 single-archive and fleet commands**, start with [the current guide](v0.37.0.md). The earlier commands below are retained for existing deployments.
 
 Use Python 3.11 with the pinned packages in `requirements.txt`. Start with `python examples/synthetic_deviation.py` if you do not have approved data. The synthetic result needs neither a model download nor an instrument connection.
 

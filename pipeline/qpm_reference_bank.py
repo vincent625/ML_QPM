@@ -3,12 +3,17 @@ from __future__ import annotations
 
 import hashlib
 import json
+from concurrent.futures import ThreadPoolExecutor
+from contextvars import ContextVar
 from pathlib import Path
 
 VERSION = "qpm-reference-bank-routing-1.0.0"
 POINTER = "active_reference_bank.json"
 MANIFEST = "reference_bank_manifest.json"
 DEPLOYMENT = Path(__file__).resolve().parent
+# Set only by seqclue_pipeline.qpm_bank.activate after verification of the
+# complete release. The context is inherited by fleet workers forked here.
+_packaged = ContextVar("seqclue_qpm_bank", default=None)
 # Fixed inputs of a prepared manual view; mutable runtime cache sidecars are
 # deliberately excluded. The source bank is separately pinned by the active pointer.
 VIEW_INPUTS = ("csa_ml_dataset.parquet", "qpm_operation_waveforms.parquet", "csa_transfer_manifest.csv",
@@ -33,14 +38,19 @@ def resolve_reference_bank(project):
     """
     project = Path(project).resolve()
     pointer = project / POINTER
-    if not pointer.exists():
-        return project
-    chosen = json.loads(pointer.read_text())
-    bank = Path(chosen["bank_path"])
+    active = _packaged.get()
+    if active and project == DEPLOYMENT:
+        bank, expected, _ = active
+    else:
+        if not pointer.exists():
+            return project
+        chosen = json.loads(pointer.read_text())
+        bank = Path(chosen["bank_path"])
+        expected = chosen.get("manifest_sha256")
     if not bank.is_absolute() or not bank.is_dir():
         raise ValueError("Active QPM reference bank is missing or not an absolute local directory")
     manifest = bank / MANIFEST
-    if not manifest.is_file() or file_sha256(manifest) != chosen.get("manifest_sha256"):
+    if not manifest.is_file() or file_sha256(manifest) != expected:
         raise ValueError("Active QPM reference-bank manifest does not match validated activation")
     info = json.loads(manifest.read_text())
     if info.get("validation_status") != "passed":
@@ -50,6 +60,65 @@ def resolve_reference_bank(project):
         if not path.is_file() or path.stat().st_size != record["size_bytes"]:
             raise ValueError(f"Validated QPM reference-bank artifact changed or missing: {filename}")
     return bank.resolve()
+
+
+def nominal_study(registry, selected):
+    """Packaged inference cannot follow an old training-directory pointer."""
+    active = _packaged.get()
+    if not active:
+        return Path(selected["study_path"])
+    core, expected, models = active
+    manifest = core / MANIFEST
+    if file_sha256(manifest) != expected:
+        raise ValueError("QPM release identity changed")
+    pinned = json.loads(manifest.read_bytes())["artifacts"]["qpm_nominal_volume_model.json"]["sha256"]
+    data = registry.read_bytes()
+    if hashlib.sha256(data).hexdigest() != pinned or json.loads(data) != selected:
+        raise ValueError("Unverified nominal-volume registry")
+    return models
+
+
+def archive_signatures(project, records, manifest_name):
+    """Return source signatures, immutable donor IDs and their packaged core.
+
+    Standalone historical evidence comes from sealed numeric tables. Only the
+    independently verified input may be read locally. Preserve live file-stat
+    invalidation for ordinary unpackaged analysis and legacy cache generation.
+    """
+    def local(record):
+        info = Path(record["local_path"]).stat()
+        return record["archive_id"], [record["sha256"], info.st_size, info.st_mtime_ns]
+
+    active = _packaged.get()
+    if not active:
+        with ThreadPoolExecutor(max_workers=16) as readers:
+            return dict(readers.map(local, records)), frozenset(), None
+    core, expected, _ = active
+    target = None
+    if project.resolve() != core:
+        origin = json.loads((project / "reference_bank_origin.json").read_bytes())
+        if origin["manifest_sha256"] != expected or origin["path"] != str(core):
+            raise ValueError("Wrong QPM donor source")
+        target = origin["isolated_target_archive_sha256"]
+    source = core / MANIFEST
+    if file_sha256(source) != expected:
+        raise ValueError("QPM release identity changed")
+    sidecar = core / manifest_name
+    if file_sha256(sidecar) != json.loads(source.read_bytes())["artifacts"][manifest_name]["sha256"]:
+        raise ValueError("QPM archive signature manifest changed")
+    historical = json.loads(sidecar.read_bytes())["input_signatures"]
+    signatures, sealed = {}, set()
+    for rec in records:
+        aid = rec["archive_id"]
+        if target and rec["sha256"] == target:
+            signatures[aid] = local(rec)[1]
+            continue
+        signature = historical.get(aid)
+        if not signature or signature[0] != rec["sha256"]:
+            raise ValueError("QPM donor differs from the sealed archive roster")
+        sealed.add(aid)
+        signatures[aid] = signature
+    return signatures, sealed, core
 
 
 def reference_bank_info(project):
@@ -97,7 +166,7 @@ def combined_source(project, observation_id, *, verify_view_files=False):
     if not isolated:
         return source, None
     record = json.loads(origin.read_text())
-    if (not (DEPLOYMENT / POINTER).is_file() or record.get("path") != str(source)
+    if ((_packaged.get() is None and not (DEPLOYMENT / POINTER).is_file()) or record.get("path") != str(source)
             or record.get("bank_id") != source.name or record.get("manifest_sha256") != file_sha256(manifest_path)
             or record.get("isolated_target_observation_id") != observation_id
             or record.get("other_manual_targets_excluded") is not True

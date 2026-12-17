@@ -8,7 +8,7 @@ assumption. References are screen-qualified, not certified healthy.
 from __future__ import annotations
 
 import argparse
-from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor, as_completed
+from concurrent.futures import ProcessPoolExecutor, as_completed
 import hashlib
 import inspect
 import json
@@ -232,11 +232,8 @@ def ensure_context_cache(project: Path, workers: int = 8) -> tuple[pd.DataFrame,
     qpm_ids = pq.read_table(project / "qpm_operation_waveforms.parquet", columns=["archive_id"], use_threads=False).to_pandas()["archive_id"].unique()
     transfers = pd.read_csv(project / "csa_transfer_manifest.csv", dtype={"archive_id": str})
     records = transfers[transfers["archive_id"].isin(qpm_ids)].drop_duplicates("archive_id").to_dict("records")
-    def input_signature(record):
-        info=Path(record["local_path"]).stat()
-        return record["archive_id"],[record["sha256"],info.st_size,info.st_mtime_ns]
-    with ThreadPoolExecutor(max_workers=16) as readers:
-        signatures=dict(readers.map(input_signature,records))
+    from qpm_reference_bank import archive_signatures
+    signatures, _, packaged = archive_signatures(project, records, manifest_path.name)
     code_hash = digest([CONTEXT_PARSER_VERSION, str(OP_RE.pattern), str(SEND_RE.pattern), TABLES,
                         inspect.getsource(parse_command_context), inspect.getsource(definition_maps),
                         inspect.getsource(extract_archive)])
@@ -244,7 +241,7 @@ def ensure_context_cache(project: Path, workers: int = 8) -> tuple[pd.DataFrame,
         previous = json.loads(manifest_path.read_text())
         if previous.get("input_signatures") == signatures and previous.get("parser_version") == CONTEXT_PARSER_VERSION and previous.get("parser_sha256") == code_hash:
             return pq.read_table(path, use_threads=False).to_pandas(), previous
-    if (project / "reference_bank_manifest.json").is_file() and (project / "combined_bank_receipt.json").is_file():
+    if packaged or ((project / "reference_bank_manifest.json").is_file() and (project / "combined_bank_receipt.json").is_file()):
         raise ValueError("Sealed combined bank command-context cache is stale; refusing to rewrite it")
     rows, sources = [], []
     with ProcessPoolExecutor(max_workers=workers, mp_context=multiprocessing.get_context("spawn")) as pool:

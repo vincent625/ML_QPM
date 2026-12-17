@@ -55,7 +55,10 @@ def check(page, folder):
         links[file] = page.locator("a[href]").evaluate_all("els => els.map(e => e.href)")
         page.evaluate("document.images.length && Array.from(document.images, e => e.loading='eager')")
         page.wait_for_function("Array.from(document.images).every(e => e.complete && e.naturalWidth > 0)")
-        if name == "detail.html":
+        if name == "report.html":
+            assert page.locator('header a[href="detail.html"]').count() == 1, file
+            assert not page.locator('a[href="detail.html#coverage"], a[href="detail.html#csa-diagnostics"]').count(), file
+        else:
             for selector in ("#csa-diagnostics", "#stat-priority #coverage"):
                 assert page.locator(selector).count() == 1, (file, selector)
             branches = [b.evaluate(TOGGLES) for b in page.locator("section[data-qpm-branch]").all()]

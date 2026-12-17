@@ -14,28 +14,85 @@ import tempfile
 import time
 import traceback
 
-from . import __version__, csa_diagnostics
+from . import __version__
 from .batch import save
 from .evidence_ranking import totals
-from .reference import Reference, file_sha256
+from .reference import file_sha256
 from .report import render_case
 
 _ref = _counts = None
+# QPM numerical checkpoint release accepted for the 0.37 migration. Never read
+# case HTML, old metric decisions or old image galleries. Verify all input hashes.
+PREVIOUS_PLAN = "be3b446bde0c103541cda8980027affb7e45bb95eb9cceaf3dee65437110b4ad"
+MIGRATION = "ddcb15c363bb891f6ce43717735990068f1472073173bd0e4014a1ba421ef4c2"
+
+
+def check_plan(cache, ref):
+    path = cache / "plan.json"
+    plan = json.loads(path.read_bytes())
+    if (plan["bank"] != ref.digest or plan["scopes"] != len(ref.tasks)
+            or plan["runs"] != len(ref.times)):
+        raise ValueError("Numerical stage belongs to another bank")
+    legacy = file_sha256(path) == PREVIOUS_PLAN
+    if not legacy and plan.get("qpm_bank") != ref.qpm_digest:
+        raise ValueError("QPM release changed or unknown checkpoint plan")
+    root = Path(__file__).resolve().parents[1]
+    stable = {"qpm_dropout_plugin.py", "qpm_baseline_comparison.py",
+              "seqclue_pipeline/qpm_analysis.py", "seqclue_pipeline/screening.py"}
+    for name in stable:
+        if file_sha256(root / name) != plan["code"].get(name):
+            raise ValueError("Incompatible QPM engine: " + name)
+    migration = cache / "migration.json"
+    if migration.exists():
+        if legacy or file_sha256(migration) != MIGRATION:
+            raise ValueError("Unverified checkpoint migration")
+        ref.imported = json.loads(migration.read_bytes())["imported"]
+        return "verified_036_and_037_numeric_checkpoints"
+    return "verified_036_numeric_checkpoint" if legacy else "verified_037_numeric_checkpoint"
 
 
 def case_info(dest):
+    if {p.name for p in dest.iterdir()} != {"report.html","detail.html","results.json"}:
+        raise ValueError("Unexpected case files")
     result = json.loads((dest / "results.json").read_text())
     if result["observation_id"] != dest.name or result["version"] != __version__:
         raise ValueError("Wrong output identity")
     pid, _, sha = _ref.tasks[dest.name]
     if (result["physical_run_id"] != pid or result["provenance"]["archive_sha256"] != sha
-            or result["provenance"]["bank_sha256"] != _ref.digest):
+            or result["provenance"]["bank_sha256"] != _ref.digest
+            or result["provenance"]["qpm_bank_sha256"] != _ref.qpm_digest
+            or result["provenance"]["csa_bank_sha256"] != _ref.csa.digest
+            or result["provenance"]["csa_targets_sha256"] != _ref.csa.targets_digest):
         raise ValueError("Changed case provenance")
     status = result["screening"]
+    metrics = result["plugin_metrics"]
+    if [r["rank"] for r in metrics] != list(range(1,11)):
+        raise ValueError("Missing ranked CSA measurement")
+    for row in metrics:
+        if (row["peer_runs"] < 8 and row["flag"] in ("above range","below range")
+                or row["peer_runs"] > len(_ref.good)):
+            raise ValueError("Inconsistent CSA comparison coverage")
     return dict(observation_id=dest.name, physical_run_id=pid, **result["run"],
                 classification=status["classification"], reads=status["reads"], threshold=status["threshold"],
+                low_reads=status["read_trigger"], comparable_metrics=sum(r["status"]=="compared" for r in metrics),
+                supporting_metrics=result["csa"]["ranked_coverage"]["supports"],
                 report=f"cases/{dest.name}/report.html",
                 **{name.split(".")[0]+"_sha256":file_sha256(dest/name) for name in ("report.html","detail.html","results.json")})
+
+
+def refresh_layout(source, dest, previous):
+    """Refresh generated HTML only after a byte-for-byte check of all result data."""
+    info = case_info(dest)
+    for k in ("report_sha256", "detail_sha256", "results_sha256"):
+        if info[k] != previous[k]:
+            raise ValueError("Published case was modified: " + dest.name)
+    with tempfile.TemporaryDirectory(prefix="seqclue-layout-") as tmp:
+        new = Path(tmp) / dest.name
+        render_case(source, new, _ref, _counts.get(dest.name, 0))
+        if file_sha256(new / "results.json") != info["results_sha256"]:
+            raise ValueError("Results changed during layout refresh: " + dest.name)
+        for name in ("detail.html", "report.html"):
+            write(dest / name, (new / name).read_text(encoding="utf-8"))
 
 
 def publish(pair):
@@ -43,6 +100,8 @@ def publish(pair):
     try:
         if not dest.exists():
             render_case(source, dest, _ref, _counts.get(dest.name, 0))
+        elif dest.name in _ref.refresh_rows:
+            refresh_layout(source, dest, _ref.refresh_rows[dest.name])
         return case_info(dest), None
     except Exception:
         return None, traceback.format_exc(limit=10)
@@ -62,7 +121,8 @@ def index(output, completed, failures, state):
     updated = datetime.now(timezone.utc).isoformat(timespec="seconds")
     status = dict(state=state, total=expected, completed=len(rows), pending=expected-len(rows)-len(failures),
                   failures=sorted(failures), physical_runs=len({r["physical_run_id"] for r in rows}),
-                  by_class=counts, updated=updated)
+                  by_class=counts, updated=updated, version=__version__, qpm_bank_sha256=_ref.qpm_digest,
+                  csa_bank_sha256=_ref.csa.digest, qpm_measurements=_ref.measurement_source)
     if rows:
         buf = io.StringIO()
         csvout = csv.DictWriter(buf, fieldnames=list(rows[0]))
@@ -98,39 +158,47 @@ s.oninput=c.onchange=find;find()</script></html>""")
     save(output / "progress.json", status)
     return complete
 
-def publish_fleet(cache, output, workers, *, watch=False):
+def publish_fleet(cache, output, workers, *, watch=False, reference, refresh=False):
     global _ref, _counts
-    _ref = Reference()
-    plan = json.loads((cache / "plan.json").read_text())
-    if plan["bank"] != _ref.digest or plan["scopes"] != len(_ref.tasks):
-        raise ValueError("Numerical stage belongs to another bank")
+    _ref = reference
+    _ref.measurement_source = check_plan(cache, _ref)
     output.mkdir(parents=True, exist_ok=True, mode=0o700)
     lock = (output / "publication.lock").open("a")
     fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     dest = output / "cases"
     dest.mkdir(mode=0o700, exist_ok=True)
+    _ref.refresh_rows = {}
+    if refresh:
+        with (output / "cases.csv").open(newline="") as f:
+            _ref.refresh_rows = {r["observation_id"]: r for r in csv.DictReader(f)}
+        if set(_ref.refresh_rows) != {d.name for d in dest.glob("obs_*")}:
+            raise ValueError("Published case inventory is incomplete")
     reports, errors = {}, set()
-    index(output, reports, errors, "checking sources")
+    existing_count = sum(1 for d in dest.glob("obs_*") if d.is_dir())
+    if not (output / "cases.csv").exists():
+        index(output, reports, errors, "checking sources")
     _counts = totals(_ref.path)
-    csa_diagnostics.fleet_inputs()
     print("Diagnostic references verified; generating reports", flush=True)
-    with cf.ProcessPoolExecutor(max_workers=min(4,workers), mp_context=multiprocessing.get_context("fork")) as pool:
+    with cf.ProcessPoolExecutor(max_workers=workers, mp_context=multiprocessing.get_context("fork")) as pool:
         while True:
             progress = json.loads((cache / "progress.json").read_text())
-            ready = set(p.name for p in cache.iterdir() if p.name in _ref.tasks)
+            ready = {p.name for p in cache.iterdir() if p.name in _ref.tasks and
+                     p.name not in reports and (p / "case.json").is_file()}
             pending = ready - reports.keys() - errors
-            futures = {pool.submit(publish, (cache / oid, dest / oid)): oid for oid in sorted(pending)}
+            sequence = sorted(pending)
+            futures = {pool.submit(publish, (cache / oid, dest / oid)): oid for oid in sequence}
             for f in cf.as_completed(futures):
                 oid = futures[f]
                 item, error = f.result()
                 if error:
                     errors.add(oid)
-                    (cache / (oid + ".publish_error")).write_text(error)
+                    (output / (oid + ".publish_error")).write_text(error)
                     print(oid, "failed", flush=True)
                 else:
                     reports[oid] = item
-                if len(reports)<10 or len(reports)%25 == 0:
+                if len(reports) >= existing_count and (len(reports)<10 or len(reports)%25 == 0):
                     index(output, reports, errors, "publishing")
+            _ref.refresh_rows.clear()
             terminal = progress["state"] in {"complete","incomplete"}
             if index(output, reports, errors, "incomplete" if terminal or not watch else "publishing"):
                 print("Verified all reports", flush=True)

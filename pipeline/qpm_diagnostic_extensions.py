@@ -147,11 +147,13 @@ def add_volume_proxies(project: Path, operations: pd.DataFrame, target_id: str,
                         actual_delivered_volume_validated=False, registry_sha256=hashlib.sha256(registry.read_bytes()).hexdigest())
         metadata["warning"] = "Retrained QPM models recognize nominal programmed-volume signatures only. A mismatch is not a measured over/under-transfer amount; unsupported settings, in-training target runs and failed validation abstain."
         try:
+            from qpm_reference_bank import nominal_study
             selected = json.loads(registry.read_text())
-            recognizer = NominalVolumeRecognizer(Path(selected["study_path"]),
+            study = nominal_study(registry, selected)
+            recognizer = NominalVolumeRecognizer(study,
                 expected_log_sha256=selected["analysis_run_log_sha256"],
                 expected_validation_sha256=selected["artifact_validation_sha256"])
-            metadata["study_path"] = selected["study_path"]
+            metadata["study_path"] = str(study)
             metadata["format_version"] = recognizer.artifacts.get("log", {}).get("format_version", "legacy_nominal_single_operation")
             metadata["attempted_operations"] = len(frame)
             metadata["target_operation_scope"] = "all_quality_cleared_target_operations_from_raw_profiles"

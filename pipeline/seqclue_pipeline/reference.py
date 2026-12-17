@@ -15,8 +15,8 @@ def truth(value):
 
 
 class Reference:
-    def __init__(self):
-        self.path = root = resolve_reference_bank(DEPLOYMENT)
+    def __init__(self, core=None):
+        self.path = root = resolve_reference_bank(core or DEPLOYMENT)
         info = json.loads((root / MANIFEST).read_text())
         self.digest = file_sha256(root / MANIFEST)
         if (info.get("validation_status") != "passed" or
@@ -27,6 +27,9 @@ class Reference:
             if not path.is_relative_to(root) or file_sha256(path) != record["sha256"]:
                 raise ValueError(f"Changed bank artifact: {name}")
         self.config = load_config(root / "qpm_dropout_plugin_config.json")
+        if core is not None:
+            from .qpm_bank import bind_config
+            self.config = bind_config(self.config)
         core = pd.read_parquet(root / "csa_ml_dataset.parquet")
         transfers = pd.read_csv(root / "csa_transfer_manifest.csv", dtype=str)
         paths = {}

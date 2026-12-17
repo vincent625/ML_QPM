@@ -12,7 +12,7 @@ import tempfile
 import traceback
 
 from .measure import measure
-from .reference import Reference, file_sha256
+from .reference import file_sha256
 
 PILOT_SIZE = 5
 _ref = _index = None
@@ -32,7 +32,7 @@ def score(args):
         return None, traceback.format_exc(limit=12)
 
 
-def run(folder, workers=8, *, pilot=False):
+def run(folder, workers=8, *, pilot=False, reference=None):
     global _ref, _index
     if not 1 <= workers <= 12:
         raise ValueError("Use 1–12 workers")
@@ -40,7 +40,10 @@ def run(folder, workers=8, *, pilot=False):
     lock = (folder / "scoring.lock").open("a")
     fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     print("Verifying bank and roster", flush=True)
-    _ref = Reference()
+    if reference is None:
+        from .banks import open_banks
+        reference = open_banks()
+    _ref = reference
     active = sorted(_ref.tasks)
     if pilot:
         active = active[:PILOT_SIZE]
@@ -48,7 +51,7 @@ def run(folder, workers=8, *, pilot=False):
     sources = [root / name for name in ("qpm_dropout_plugin.py", "qpm_baseline_comparison.py",
                "seqclue_pipeline/qpm_analysis.py", "seqclue_pipeline/measure.py", "seqclue_pipeline/reference.py",
                "seqclue_pipeline/screening.py", "seqclue_pipeline/batch.py")]
-    plan = dict(bank=_ref.digest, scopes=len(_ref.tasks), runs=len(_ref.times),
+    plan = dict(bank=_ref.digest, qpm_bank=_ref.qpm_digest, scopes=len(_ref.tasks), runs=len(_ref.times),
                 code={str(p.relative_to(root)):file_sha256(p) for p in sources})
     if (folder / "plan.json").exists() and json.loads((folder / "plan.json").read_text()) != plan:
         raise ValueError("Measurement plan has changed. Choose a new folder.")

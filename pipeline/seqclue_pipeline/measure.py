@@ -6,7 +6,6 @@ import shutil
 import tempfile
 
 from qpm_reference_bank import file_sha256
-from qpm_v30_metrics import combined_metric_context, compare_metrics
 from .qpm_analysis import analyze
 from .screening import classify
 
@@ -23,7 +22,8 @@ def measure(ref, oid, dest, *, index=None, incoming=None):
     config = ref.config
     if incoming:
         from qpm_dropout_plugin import load_config
-        config = load_config(incoming.config_path)
+        from .qpm_bank import bind_config
+        config = bind_config(load_config(incoming.config_path))
         archive, expected = incoming.archive, incoming.sha256
     else:
         pid, archive, expected = ref.tasks[oid]
@@ -41,11 +41,9 @@ def measure(ref, oid, dest, *, index=None, incoming=None):
                 (not incoming and pid != meta["physical_run_id"])):
             raise ValueError("Bank or primary archive identity mismatch")
         status = classify(log["qpm_trigger"])
-        metrics = None
-        if "low" in status["branches"]:
-            metrics = compare_metrics(combined_metric_context(project, oid), oid,
-                                      target_project=project, config=config)
-        donors = ref.validate(raw, log, metrics)
+        # CSA comparisons are intentionally independent of this numerical checkpoint.
+        # A new CSA release must never reuse old metric decisions or gallery files.
+        donors = ref.validate(raw, log, None)
         end = archive.stat()
         if (start.st_ino, start.st_size, start.st_mtime_ns) != (end.st_ino, end.st_size, end.st_mtime_ns):
             raise ValueError("Archive changed during scoring")
@@ -53,7 +51,7 @@ def measure(ref, oid, dest, *, index=None, incoming=None):
                     input_sha256=incoming.input_sha256 if incoming else expected,
                     bank_sha256=ref.digest, trigger=log["qpm_trigger"], donors=donors,
                     warning_count=len(log["warnings"]), generated=log["generated_utc"],
-                    runtime=log["runtime_seconds"], metrics=metrics)
+                    runtime=log["runtime_seconds"])
         with tempfile.TemporaryDirectory(prefix=".saving-", dir=dest.parent) as output:
             stage = Path(output) / "data"
             stage.mkdir(mode=0o700)

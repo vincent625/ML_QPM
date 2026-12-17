@@ -6,7 +6,7 @@ operation from waveform scoring and evidence. Unknown status is not normal.
 from __future__ import annotations
 
 import argparse
-from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor, as_completed
+from concurrent.futures import ProcessPoolExecutor, as_completed
 import hashlib
 import inspect
 import json
@@ -155,11 +155,11 @@ def ensure_trace_quality_cache(project, workers=8):
               .to_pandas().archive_id.unique())
     transfers = pd.read_csv(project / "csa_transfer_manifest.csv", dtype={"archive_id": str})
     records = transfers[transfers.archive_id.isin(ids)].drop_duplicates("archive_id").to_dict("records")
-    def input_signature(record):
-        info=Path(record["local_path"]).stat()
-        return record["archive_id"],[record["sha256"],info.st_size,info.st_mtime_ns]
-    with ThreadPoolExecutor(max_workers=16) as readers:
-        signatures=dict(readers.map(input_signature,records))
+    from qpm_reference_bank import archive_signatures
+    signatures, sealed, packaged = archive_signatures(project, records, manifest_path.name)
+    if packaged:
+        # The input view may add its own evidence, never donor trace status.
+        cache_path, manifest_path = packaged / cache_path.name, packaged / manifest_path.name
     parser_hash = hashlib.sha256((VERSION + inspect.getsource(TraceQualityTracker) + inspect.getsource(extract_quality)
                                  + inspect.getsource(parse_trace_quality)
                                  + str([OP_RE.pattern, SEND_RE.pattern, REPLY_RE.pattern, CHANNEL_RE.pattern, ER72_RE.pattern])).encode()).hexdigest()
@@ -175,6 +175,8 @@ def ensure_trace_quality_cache(project, workers=8):
                 if previous.get("input_signatures", {}).get(aid) == signature and old_sources.get(aid, {}).get("status") == "parsed"}
     jobs = [record for record in records if record["archive_id"] not in reusable]
     missing = ids - set(signatures)
+    if packaged and (missing or not sealed.issubset(reusable)):
+        raise ValueError("Invalid packaged QPM trace status; refusing to re-read donor archives")
     if not jobs and not missing and previous.get("input_signatures") == signatures:
         return table, previous
     if (project / "reference_bank_manifest.json").is_file() and (project / "combined_bank_receipt.json").is_file():
@@ -199,8 +201,22 @@ def ensure_trace_quality_cache(project, workers=8):
                     missing_archive_records=sorted(missing), operations=len(table),
                     er72_operations=int(table.qpm_has_er72.fillna(False).sum()),
                     raw_debug_text_stored=False, successful_retry_does_not_clear_exclusion=True)
-    table.to_parquet(cache_path, index=False)
-    manifest_path.write_text(json.dumps(manifest, indent=2))
+    # Preparation diagnostics in an isolated case also need the target's audit.
+    # Write only in that disposable project, never back into a packaged core.
+    if not packaged:
+        table.to_parquet(cache_path, index=False)
+        manifest_path.write_text(json.dumps(manifest, indent=2))
+    elif project.resolve() != packaged:
+        # copy2 preserves the source's read-only mode. Replace those two private
+        # copies atomically, without changing any original file permission.
+        import tempfile
+        with tempfile.TemporaryDirectory(prefix="quality-", dir=project) as tmp:
+            table_out, audit_out = Path(tmp) / cache_path.name, Path(tmp) / manifest_path.name
+            table.to_parquet(table_out, index=False)
+            audit_out.write_text(json.dumps(manifest, indent=2))
+            for path in (table_out, audit_out):
+                path.chmod(0o600)
+                path.replace(project / path.name)
     return table, manifest
 
 

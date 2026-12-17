@@ -1,6 +1,6 @@
 # SeqClue for Genexus
 
-**v0.36.0 · Formerly QPM Sentinel · Private/internal research and engineering prototype**
+**v0.37.0 · Formerly QPM Sentinel · Private/internal research and engineering prototype**
 
 A sequencing run can pass its total-read target while individual barcodes lose most of their reads. Another run can produce too few reads even though its barcode yields are balanced. SeqClue investigates these as **two different problems**.
 
@@ -8,13 +8,13 @@ Qualitative Pipetting Monitoring (QPM) records aspiration and dispense waveforms
 
 [See the features](#visual-guide) · [Try the synthetic demo](#quick-start-no-csa-required) · [Read a report](#how-to-read-a-report) · [See the results](#what-the-studies-found) · [Run on an approved CSA](docs/usage.md)
 
-## What's new in v0.36.0
+## What's new in v0.37.0
 
-- **One command for a new CSA or a fleet.** [run_plugin.py](pipeline/run_plugin.py) uses one reporting pipeline for both. It generates reports directly from numerical evidence, without opening earlier HTML reports.
-- **Two pages per case.** Start with `report.html` for the screening reason and leading evidence. Open `detail.html` for interactive QPM rankings, matched waveforms, coverage and CSA comparisons. Use `results.json` for structured results.
-- **More low-read evidence.** Review ranked metrics together with sequencing flow per active lane, vacuum and library-preparation checks, including temperature. Missing evidence remains unresolved.
+- **Two private reference banks.** The QPM bank bundles waveforms, timing and nominal-volume models. The numerical CSA bank supports comparisons without retrieving prior archives or images. Neither bank is distributed here.
+- **More comparable measurements.** The CSA panel uses all eligible earlier physical runs with matching chip and assay type across instruments. In an offline replay, 328 of 841 low-read cases had at least one comparable top-ten metric, up from 69. That measures coverage, not diagnostic accuracy.
+- **One severity-ordered summary.** Flow, vacuum, library preparation and model-related findings share a common layout. Open **Detailed report →** at the top for interactive QPM views, coverage and all CSA comparisons.
 
-[v0.36 setup and limitations](docs/v0.36.0.md) · [Source modules](pipeline/seqclue_pipeline/) · [Portable tests](tests/)
+[v0.37 setup and limitations](docs/v0.37.0.md) · [Source modules](pipeline/seqclue_pipeline/) · [Portable tests](tests/)
 
 ## v0.35 reference bank and synthetic demo
 
@@ -29,7 +29,7 @@ Qualitative Pipetting Monitoring (QPM) records aspiration and dispense waveforms
 | **Barcode dropout or imbalance** | The screen can detect a low-yield group even when it contains most of the barcodes. It separates low-yield from overrepresented candidates, then maps affected and comparison paths to workflow operations. |
 | **An unusual QPM waveform** | See the waveform difference **D** and how far it exceeds its matched background **E**. Switch between independently ranked leads and the **same target operation** across comparison views. Earliest observed, first statistically supported, highest-ranked and later supporting events are distinguished. |
 | **Low reads without a barcode flag** | Review both the historical **QPM** comparison and the **top 10 CSA plugin metrics** from the total-read model. The list reflects global model importance; the target measurements and prior-good-run ranges are specific to the case. Missing metrics aren't counted as normal. |
-| **An out-of-range image metric — new in v0.34.1** | Open the **original plugin images** that contributed to the measurement and, when verified, the same scientific view from one matched prior good run. The numerical peer distribution remains available separately. |
+| **An out-of-range image metric** | Compare the target's numerical descriptor with compatible peer measurements. The current report does not require a historical image gallery. |
 
 ## Visual guide
 
@@ -45,7 +45,7 @@ A visible waveform difference can guide inspection even when only one barcode is
 
 ![Synthetic GX8 lane with 18 million reads against a 25 million minimum. One dispense stays inside its prior QPM band, while RawTrace image-entropy spread is 0.360 bits, below the 20-peer range of 0.397–0.443.](docs/assets/low_read_walkthrough.png)
 
-The illustrated dispense is not flagged; that does **not** clear other pipetting operations. The out-of-range RawTrace metric is the lead to inspect here. For an eligible flagged image metric, the report links the contributing **original target and matched peer images** when verified. A native numeric field has no equivalent image to open.
+The illustrated dispense is not flagged; that does **not** clear other pipetting operations. The out-of-range RawTrace metric is the lead to inspect here. A rendered-image measurement describes appearance, not raw signal amplitude.
 
 [Reproduce the barcode figure](docs/figures/render_barcode_walkthrough.py) · [Reproduce the low-read figure](docs/figures/render_low_read_walkthrough.py)
 
@@ -96,7 +96,7 @@ Historical waveform references can be displayed from **one compatible prior phys
 
 In **Independent discovery**, each view can select a different operation. Use **Matched event** to compare the same target operation across views. “Earliest” means the first *covered* operation meeting the stated rule—not necessarily the start of the failure.
 
-**4. Inspect the evidence behind a low-read metric.** For example, if **RawTrace image-entropy spread** falls below its matched range, open the **numerical peer comparison** first: how far outside is it, and how many good physical runs contributed? Then open **View original plugin images** to inspect matched views side by side. The pictured peer is one actual run, not an average image; the metric summarizes a set of images, not necessarily the first image shown. A native ChipDiagnostics number has no “original image” for that field. RawTrace and chip clues identify what to investigate, not a confirmed Nuc/Salt or chip fault.
+**4. Inspect the evidence behind a low-read metric.** Check the target, 5th–95th percentile interval, number of prior runs and whether the direction supports lower reads. Summary severity describes the current case. The ML rank in the detailed report describes global model reliance. Neither establishes a fault.
 
 ## What the studies found
 
@@ -134,7 +134,7 @@ Majority-class baselines were **20.0–21.1%**. A separate Extra Trees regressio
 
 | I have… | Where to start |
 | --- | --- |
-| A single CSA or the retained fleet and approved private inputs | [SeqClue v0.36](docs/v0.36.0.md): use `python pipeline/run_plugin.py --help` to see both modes. |
+| A single CSA or the retained fleet and approved private inputs | [SeqClue v0.37](docs/v0.37.0.md): use `python pipeline/run_plugin.py --help` to see both modes. |
 | A folder of new CSA files | [Manual replay](pipeline/run_manual_csa_plugin.py): use `--stage inspect` for an inventory; a full replay needs a compatible private reference bank. |
 | A prepared project and an observation, archive or run identifier | [Report entry point](pipeline/qpm_dropout_plugin.py): choose one selector and a private output directory. |
 | No instrument data | Open the [interactive sample report](examples/synthetic_rank_report.html), run the synthetic scorer above, or run the [packaged tests](tests/). None requires instrument access. |

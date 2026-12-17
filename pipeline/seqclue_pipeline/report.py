@@ -11,11 +11,9 @@ from combined_fleet_refresh_20261201.report_metadata import public_instrument, p
 from qpm_compact_fleet_evidence import LABEL, render as wave_browser, label, svg, axis, arrays
 from qpm_compact_fleet_report import LAYOUT
 from qpm_compact_graphics import groups, bars, affected
-from qpm_csa_live import ranked_metrics, _STYLE
-import qpm_csa_unified as panel
-from qpm_native_image_bank import build_gallery
 from qpm_reference_bank import file_sha256
-from . import __version__, __author__, csa_diagnostics
+from . import __version__, __author__
+from .banks import csa_case
 from .evidence_ranking import rank, tier
 from .measure import INPUTS
 from .screening import classify, headline, outcomes, screen_html
@@ -37,6 +35,9 @@ main section{min-width:0;scroll-margin-top:14px}
 .sq-leads article{padding:12px;border:1px solid var(--line);border-radius:8px}
 .sq-leads .kicker{margin:0 0 6px}
 .sq-rates td,.sq-rates th{white-space:nowrap}
+#stat-priority{margin:18px 0;padding:14px 18px;border:1px solid #cedbd2;border-top:4px solid #21665a;border-radius:10px;background:white}
+#stat-priority .tablewrap{overflow-x:auto}
+#stat-priority th,#stat-priority td{text-align:left;padding:6px;font-size:14px;border-bottom:1px solid #d4e2de}
 .cx-grid .db-mcard{background:#f5f8f5;border:1px solid var(--line);border-radius:8px;padding:12px;min-width:0}
 .db-mcard svg{max-width:100%}.db-mcard h3{margin:6px 0}.db-mcard small{display:block}
 .db-value{font-size:20px;color:#974018}.db-mcat{font-size:13px;font-weight:bold;color:var(--teal)}
@@ -56,7 +57,7 @@ def page(title, identity, body, detail=False):
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="author" content="{__author__}"><title>SeqClue · {h(title)}</title>
-{_STYLE}<style>{css}\n{STYLE}</style></head><body><main>
+<style>{css}\n{STYLE}</style></head><body><main>
 <header><b>SeqClue <span class="muted">/ Genexus · v{__version__}</span></b>
 <nav>{link}<a href="results.json">Results JSON</a></nav></header>
 <div class="kicker">{h(identity)}</div><h1>{h(title)}</h1>{body}
@@ -166,6 +167,12 @@ def _identity(meta, archive, digest):
 
 def render_case(raw, dest, ref, total, *, incoming=None):
     case = json.loads((raw / "case.json").read_text())
+    source = ref.measurement_source
+    if hasattr(ref, "imported"):
+        digest = ref.imported.get(case["observation_id"])
+        if digest and digest != file_sha256(raw / "case.json"):
+            raise ValueError("Imported checkpoint changed")
+        source = "verified_036_numeric_checkpoint" if digest else "verified_037_numeric_checkpoint"
     if (case["bank_sha256"] != ref.digest or set(case["files"]) != set(INPUTS) or
             any(file_sha256(raw / name) != case["files"][name] for name in INPUTS)):
         raise ValueError("Changed scoring inputs or reference bank")
@@ -184,34 +191,29 @@ def render_case(raw, dest, ref, total, *, incoming=None):
     status, peers = classify(trigger), outcomes(raw, trigger)
     info, identity = _identity(meta, archive, expected)
     prepared, numbers, summary = rank(raw, meta, status, total)
-    charts, brief, stats = [], [], []
+    charts, brief = [], []
     for branch, pair in prepared.items():
         low = branch=="low"
-        browser, shared, _, rows = wave_browser(raw, raw, low, numbers, branch, assumed=True, prepared=pair)
-        stats.extend(rows)
+        browser, shared, _, _ = wave_browser(raw, raw, low, numbers, branch, assumed=True, prepared=pair)
         charts.append(browser + ('<div class="sharedtable">' + shared + '</div>' if shared else ""))
         cards, leads = _lead_cards(raw, branch, pair[1], numbers)
         summary.setdefault("leads", {})[branch] = leads
         title = "Low performance" if low else "Barcode yield"
         brief.append(f'<section class="sq-block"><h2>{title} · QPM steps to inspect</h2>{cards}'
                      f'<p><a href="detail.html#evidence-{branch}">Compare ranked and matched waveforms →</a></p></section>')
-    csa = csa_diagnostics.diagnose(meta, trigger, stats, "dropout" in prepared, project=project)
-    diagnosis = csa["diagnosis"]
+    from .csa_view import render
+    csa, peer_count = csa_case(ref, case, project)
+    metrics = csa["metrics"]
+    short, detail, diagnosis = render(csa, low_reads=status["read_trigger"])
+    if 'id="csa-diagnostics"' not in detail:
+        detail = '<section id="csa-diagnostics">' + detail + '</section>'
+    donors = {**case["donors"], "plugin_metric_peers": peer_count}
     dest.parent.mkdir(parents=True, exist_ok=True)
     if dest.exists():
         raise FileExistsError("Choose a new case folder")
     with tempfile.TemporaryDirectory(prefix=".publish-", dir=dest.parent) as tmp:
         stage = Path(tmp) / "case"
         stage.mkdir(mode=0o700)
-        metrics = case["metrics"]
-        gallery = (build_gallery(metrics, report_dir=stage, target_project=project or ref.path, config=ref.config)
-                   if metrics and metrics["outside_count"] else None)
-        ranked, table = ranked_metrics(diagnosis, metrics, gallery)
-        signals, flow = csa["signals"], csa["flow"]
-        short = panel.render(diagnosis, ranked=ranked, flow_html=flow, signals_html=signals, detail_href="detail.html")
-        short = short.replace("qpm_csa_details.html#", "detail.html#")
-        detail = panel.audit(diagnosis, signals_html=signals, flow_html=flow, ranked_html=table)
-
         barcode = groups(raw)
         label = affected(barcode)
         chart = ""
@@ -220,26 +222,29 @@ def render_case(raw, dest, ref, total, *, incoming=None):
                      '</p><div class="sq-cols">' + bars(barcode) + '</div>'
                      '<small>Linear scale by material. Controls are excluded from grouping.</small></section>')
         top = ('<section id="triggers">' + screen_html(status, peers) + '</section>' + chart + "".join(brief))
-        main = page(headline(status), identity, top + short +
-                    '<p><a href="detail.html#coverage">Coverage and methods</a> · '
-                    '<a href="detail.html#csa-diagnostics">All CSA comparisons →</a></p>')
+        main = page(headline(status), identity, top + short)
         nav = ('<nav class="links"><a href="#stat-priority">QPM workflow evidence</a>'
                '<a href="#coverage">Coverage and methods</a><a href="#csa-diagnostics">CSA diagnostic evidence</a></nav>')
         qpm = ('<section id="stat-priority"><h2>QPM workflow evidence</h2>' + "".join(charts) +
                _coverage(summary) + '</section>')
         full = page("Detailed report", identity, nav + qpm + detail, detail=True)
         keys = ("rank","plugin","label","unit","importance_reads","target","median","q05","q95","peer_runs",
-                "peer_instruments","reference_mode","status","flag","direction_for_lower_reads","geometry_proxy")
+                "peer_instruments","reference_mode","strength","status","flag","direction_for_lower_reads","geometry_proxy")
         results = dict(plugin="SeqClue", version=__version__, author=__author__, observation_id=oid,
                        physical_run_id=meta["physical_run_id"], run=info, screening=status, outcome_peers=peers,
                        qpm=summary, csa=diagnosis, plugin_metrics=[{k:r.get(k) for k in keys} for r in
                            (metrics or {}).get("rows", [])], sequencing_flow=csa["sequencing_flow"],
-                       provenance={k:case[k] for k in ("bank_sha256","archive_sha256","input_sha256","generated",
-                                                     "runtime","donors","warning_count")},
+                       provenance=dict({k:case[k] for k in ("bank_sha256","archive_sha256","input_sha256",
+                                                             "generated","runtime","warning_count")},
+                                       donors=donors, qpm_bank_sha256=ref.qpm_digest, csa_bank_sha256=ref.csa.digest,
+                                       qpm_measurements=source,
+                                       csa_reference_policy="prior_good_chip_assay_pooled",
+                                       csa_targets_sha256=getattr(ref.csa,"targets_digest",None)),
                        pooled_sensor_amplitudes="assumed_comparable_not_verified", causal_conclusion=False)
         for name, data in (("report.html",main), ("detail.html",full),
                            ("results.json",json.dumps(results, indent=2, allow_nan=False, ensure_ascii=False))):
-            if any(token in data for token in ("/rhome/", "qpm_dropout_report.html", "qpm_csa_details.html", "QPM Sentinel")):
+            if any(token in data for token in ("/rhome/", "qpm_dropout_report.html", "qpm_csa_details.html",
+                                                "original_images/", "<img ", "QPM Sentinel")):
                 raise ValueError(f"Private path or previous report link in {name}")
             (stage / name).write_text(data, encoding="utf-8")
         stage.rename(dest)

@@ -4,6 +4,8 @@ import csv
 import gzip
 import json
 import math
+import os
+import tempfile
 from pathlib import Path
 
 from qpm_reference_bank import file_sha256
@@ -41,11 +43,20 @@ def check_ranked(result, table, errors):
     return count
 
 
-def validate(root, prior):
+def validate(root, prior, coverage=None):
     with prior.open(newline="") as f:
         original = {r["observation_id"]:r for r in csv.DictReader(f)}
     with (root / "cases.csv").open(newline="") as f:
         current = list(csv.DictReader(f))
+    checks = {}
+    if coverage:
+        report = json.loads((coverage / "summary.json").read_bytes())
+        if report["table_sha256"] != file_sha256(coverage / "coverage.csv"):
+            raise ValueError("CSA comparison ledger changed")
+        with (coverage / "coverage.csv").open(newline="") as f:
+            checks = {r["observation_id"]:r for r in csv.DictReader(f)}
+        if set(checks) != set(original):
+            raise ValueError("CSA and QPM checks use different scopes")
     seen, errors = set(), []
     ranked = 0
     for row in current:
@@ -58,6 +69,20 @@ def validate(root, prior):
             if file_sha256(folder / name) != row[name.split(".")[0]+"_sha256"]:
                 errors.append((oid, name))
         result = json.loads((folder / "results.json").read_text())
+        if checks:
+            source = checks[oid]
+            metrics = result["plugin_metrics"]
+            comparable = sum(r["status"]=="compared" for r in metrics)
+            if (result["provenance"].get("csa_bank_sha256") != report["csa_sha256"]
+                    or result["provenance"].get("csa_targets_sha256") != report["replay_sha256"]
+                    or result["physical_run_id"] != source["physical_run_id"]
+                    or result["screening"]["read_trigger"] != (source["low_reads"] == "True")
+                    or len(metrics) != 10 or comparable != int(source["v037_compared"])
+                    or any(r["peer_runs"] != int(source[f'rank_{r["rank"]}_peers']) for r in metrics)
+                    or result["csa"]["ranked_coverage"]["supports"] != int(source["supporting"])):
+                errors.append((oid,"CSA coverage or reference mismatch"))
+            if {p.name for p in folder.iterdir()} != {"report.html","detail.html","results.json"}:
+                errors.append((oid,"unexpected assets"))
         for key in ("classification","physical_run_id"):
             if row[key] != original[oid][key]:
                 errors.append((oid,key))
@@ -67,13 +92,23 @@ def validate(root, prior):
         if result["qpm"]["waveforms"] != int(original[oid]["waveform_count"]):
             errors.append((oid,"waveform_count"))
         ranked += check_ranked(result, prior.parent/"reports"/oid/"all_scanned_operations.csv.gz", errors)
-    return dict(planned=len(original), checked=len(seen), ranked_events_checked=ranked, differences=errors,
+    return dict(planned=len(original), checked=len(seen), ranked_events_checked=ranked,
+                csa_scopes_checked=len(seen) if checks else 0, differences=errors,
                 complete=seen==set(original) and not errors)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("root", type=Path)
+    parser.add_argument("--coverage", type=Path, help="Verify per-metric counts against the checked CSA coverage ledger")
+    parser.add_argument("--save", action="store_true", help="Write validation.json inside the checked release")
     args = parser.parse_args()
     prev = Path(__file__).resolve().parent / "combined_fleet_refresh_20261201/fleet_reports/all_scope_reports.csv"
-    print(json.dumps(validate(args.root, prev)))
+    result = validate(args.root, prev, args.coverage)
+    if args.save:
+        with tempfile.NamedTemporaryFile(mode="w", dir=args.root, delete=False) as f:
+            json.dump(result, f, indent=2)
+        os.replace(f.name, args.root / "validation.json")
+    print(json.dumps(result))
+    if result["differences"]:
+        raise SystemExit(1)
