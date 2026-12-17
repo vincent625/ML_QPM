@@ -1,0 +1,180 @@
+{
+  "status": "complete",
+  "created_utc": "2026-12-02T17:25:38.844039+00:00",
+  "artifacts": {
+    "overlapping_scope_audit.csv": {
+      "sha256": "9eedaca96b70d55777271f28f24572ad5e1316acb95cb45b83c7be4302dea0db",
+      "size_bytes": 8520
+    },
+    "qpm_trace_quality.parquet": {
+      "sha256": "009850ab0e4ea72fd06cd198ca74bfbbd70ecb29897b888ab9b9db1d6b4c03ce",
+      "size_bytes": 7860350
+    },
+    "qpm_trace_quality_manifest.json": {
+      "sha256": "154a57853cdf0df64557acb666828b4b0fedd486d599871a002940509d197437",
+      "size_bytes": 1040518
+    },
+    "qpm_operation_waveforms.parquet": {
+      "sha256": "ad19a7c0cf8f1b038437742140c7825c59aff50ad661d485899ccc841ccc3deb",
+      "size_bytes": 274422003
+    },
+    "source_archive_status.csv": {
+      "sha256": "28be4cffd9e3d2e51d8ddb8c6378a3635e90956c7aae1d6ce8340bede3467093",
+      "size_bytes": 2397165
+    },
+    "csa_ml_dataset.parquet": {
+      "sha256": "5b2116670a6a1a878947313583ddac8bb6a10207a82315e40446e74a7be2524b",
+      "size_bytes": 262863
+    },
+    "archive_parse_audit.csv": {
+      "sha256": "8fdc60cf5cfcf2e71c93763de90a051c6a1db660781ba55e5dc93f00399cec64",
+      "size_bytes": 777498
+    },
+    "command_elapsed_coverage_by_archive.csv": {
+      "sha256": "3bdc12e210eb4cd53f2e795ef070497f876d4778a4c4d0ddab2bb2e13fe0b677",
+      "size_bytes": 82045
+    },
+    "new_outcome_source_provenance.csv": {
+      "size_bytes": 337100,
+      "sha256": "4cd5e090f1234af03158221b70326e8cc729970c0ddd2e49706fd1e3b4086301"
+    },
+    "qpm_waveform_reference_policy.json": {
+      "sha256": "1e491cf4e1fd2cfecece8a29fa0dc4ff0d648a41753ed82c92483a1b5903c77c",
+      "size_bytes": 640
+    },
+    "qpm_physical_operation_context.parquet": {
+      "sha256": "3d43b927a4035efda7093217749f94e82b058fc9f07ae266eb52f487c4ddc3c7",
+      "size_bytes": 33504126
+    },
+    "qpm_nominal_volume_model.json": {
+      "sha256": "8bb7c9029331ede27a278ad106403c7f57338a52c3520ed0f5b9714fa66d072a",
+      "size_bytes": 402
+    },
+    "csa_transfer_manifest.csv": {
+      "sha256": "efedb470430a30f4bcc6e6c375f5d543f0ec965ba89f523379050864abc5b9bc",
+      "size_bytes": 2162693
+    },
+    "archive_primary_decisions.csv": {
+      "sha256": "ae76e398cab0a9d33ecb302dbde39b5c7636630df09f895d786a82675daf9217",
+      "size_bytes": 569524
+    },
+    "source_archive_roster.csv": {
+      "sha256": "f7994da1ecd1f608e5772ff573fba74d8f38d85124c9fff73ade0638d831f835",
+      "size_bytes": 530048
+    },
+    "reference_qualification_policy.json": {
+      "sha256": "91e19d921aa157da0ad3847849b24f0c9f8a243dffd3dee67317fe3aa83d2b08",
+      "size_bytes": 489
+    },
+    "reference_observations.csv": {
+      "sha256": "8dd7780241a5698b9bbb3e09a8c20bb278adf1fbdd8de60db055825b814dcb9d",
+      "size_bytes": 1730502
+    },
+    "duplicate_archives.csv": {
+      "sha256": "6eb65aa0db4e0b50898163624436eda6f8f46681279b0e036d834661021d5e73",
+      "size_bytes": 235295
+    },
+    "outcome_reference_policy.json": {
+      "sha256": "3b32a902e0c3c11971017bf44fac1451fa91fa52db92c4580de4bd3cf7901b68",
+      "size_bytes": 658
+    },
+    "qpm_command_elapsed.parquet": {
+      "sha256": "c39b9cd70002adf9761594e031654c62e93198da60d8f2edcb8f43b05c5ec9d0",
+      "size_bytes": 298647007
+    },
+    "qpm_dropout_plugin_config.json": {
+      "sha256": "a35ac67edcb6a9063ef72ba98e4004b05c8f56c622cfe104b3c719280212536a",
+      "size_bytes": 1928
+    },
+    "qpm_physical_operation_context_manifest.json": {
+      "sha256": "45cf39b748775d2c5a774382e30b0078ee0255224b836a4d4f988ddfa0373533",
+      "size_bytes": 1201700
+    },
+    "csa_inventory.csv": {
+      "sha256": "1dc908b93d8522680c4f64e3c0d1fc29da2fc68d569570cde57fbf88065fa4b5",
+      "size_bytes": 2004667
+    },
+    "legacy_identity_crosswalk.json": {
+      "sha256": "3cd3572d9ac22d55a78bd18e851bc2feb22070681e4a3ad2fdd148e6ca516153",
+      "size_bytes": 111009
+    },
+    "qpm_command_elapsed_manifest.json": {
+      "sha256": "2259bbe812f4ed6146279d9174ea4225cb89cc92ecb1eac9da992e1a6c61925d",
+      "size_bytes": 2208646
+    },
+    "instrument_coverage.csv": {
+      "sha256": "791308b6d1584e48da854db0afc0be38a7c472fa84a10e62a916cd6cd096e3bc",
+      "size_bytes": 4220
+    },
+    "qpm_failure_examples/dna_rna_barcode_counts.csv": {
+      "size_bytes": 14054639,
+      "sha256": "96454af1d3967d418ff13ef9fe77e1f5220088128ab38f797134f40acbf4957e"
+    },
+    "qpm_failure_examples/dna_rna_balance_by_run.csv": {
+      "size_bytes": 964342,
+      "sha256": "ba77ad34896346ec2d60d53573f808b9364de13e61e9701a97fc04e552e6f401"
+    },
+    "barcode_primary_audit.json": {
+      "size_bytes": 1820,
+      "sha256": "2d8bca34fc2b24c0b5559b020027fd3532184c7a45ae2f171fc00170f3fd27d1"
+    },
+    "all_new_archive_outcome_source_audit.csv": {
+      "size_bytes": 349328,
+      "sha256": "83e7c21a1cc6c3ae6e865cb778967e04655847673aa741f23681381db7a2c853"
+    }
+  },
+  "retained_observation_set_sha256": "bac044e08b83e3e4cd14df1108a16f79af3cfe21334e5af280692b9fd490b39a",
+  "old_bank_manifest_sha256": "b6275a87d789b1c670c43bd07bfeef9d0986bbfcbbf76c5f2af4f18c1b811b9b",
+  "source_ledger_sha256": "2c533281328652b61316ab03a3771a807e4b77264ebc0c144ea916b9a5ca33cd",
+  "collection_union_sha256": "5360b44c1fa08407f5002122a0a8f8e7b9283ceebe39e0756f42b599dcb342de",
+  "all_source_payload_union_sha256": "5baa767ad328c3a056bb524fcf7db705d87f69fb9a07d5790c38544fe9a022aa",
+  "software_sha256": {
+    "/rhome/yanzhu/ML_CSA/genexus_csa_project/combined_fleet_refresh_20261201/core_builder/assemble.py": "6471f99cd53c823e85b830a8a8802f1ded40777635394d46fccb156c7b18e48f",
+    "/rhome/yanzhu/ML_CSA/genexus_csa_project/combined_fleet_refresh_20261201/core_builder/intake.py": "dcc70fbe326c933e6b895b841a489aaba6a9c3d8c23cb80cbe4f3854572c6b14",
+    "/rhome/yanzhu/ML_CSA/genexus_csa_project/combined_fleet_refresh_20261201/core_builder/historical.py": "2078ea6a23c99ede30c5d60d0aa800c7f1911bd9773b806a75cfa0d131b973fb",
+    "/rhome/yanzhu/ML_CSA/genexus_csa_project/analyze_csa.py": "e9d25dbad4d55ab5bc21dfe58948f97274ae2f4a8c18211d29cc238bc8798d57",
+    "/rhome/yanzhu/ML_CSA/genexus_csa_project/build_expanded_reference_bank.py": "7f3b3b0030c78809fd89474f654a0eb1c7901791a8c16e34639b7b160a8c5e6f",
+    "/rhome/yanzhu/ML_CSA/genexus_csa_project/train_multimodal_csa.py": "b0277b9628817a1301c6a5e4bb06e054f9dc6f1abb049cc70698f76d40831c8e",
+    "/rhome/yanzhu/ML_CSA/genexus_csa_project/qpm_waveform_reference.py": "ee48f3be9fb8e0febfac50b79b9e9453af6230ed33cc20b91ce51d148c91fe8e",
+    "/rhome/yanzhu/ML_CSA/genexus_csa_project/qpm_trace_quality.py": "a4c61643b5ba9de65c3b2535a7562632d5fd46063cf05802a87758e92c3b465b",
+    "/rhome/yanzhu/ML_CSA/genexus_csa_project/qpm_command_elapsed.py": "b8e8180c6de8256b42518306129cbc159c4290a15bec3923c7ae4c7c8027279d",
+    "/rhome/yanzhu/ML_CSA/genexus_csa_project/outcome_reference.py": "94f5ecdd1f06202d30588366fb7748055e59b78855b5866ae4899d27df6e4ebc",
+    "/rhome/yanzhu/ML_CSA/genexus_csa_project/analyze_dna_rna_barcode_balance.py": "4336b8c5092783a629f797821eddffa216cbf21ff1be15d97a65b9da11d2a72a",
+    "/rhome/yanzhu/ML_CSA/genexus_csa_project/find_qpm_failure_examples.py": "a440be6c48ad76171f38f4302346d5366aef921e00132aa4ced7b3e5cf4835d6",
+    "/rhome/yanzhu/ML_CSA/genexus_csa_project/combined_fleet_refresh_20261201/core_builder/repair_primary_inputs.py": "43b3966ce7eeeecc04b43fd7bc49d4a67a03cc4b2e09fa2bd117b2b878faa9a4",
+    "/rhome/yanzhu/ML_CSA/genexus_csa_project/combined_fleet_refresh_20261201/core_builder/primary_barcodes.py": "c703940da218aa52f45470207d47ad0c0da1b1ff11c686d6d123a34974605531"
+  },
+  "legacy_primary_scopes": 2058,
+  "prior_published_scopes": 2059,
+  "old_scope_losses": 0,
+  "verified_new_payloads": 965,
+  "parsed_input_payloads": 933,
+  "quarantined_parse": 33,
+  "new_or_replacement_primary": 682,
+  "replaced_prior_scopes": 2,
+  "retained_observations": 2738,
+  "physical_runs": 2335,
+  "instruments": 48,
+  "telemetry_operations": {
+    "waves": 4457312,
+    "context": 4457312,
+    "quality": 4457312,
+    "elapsed": 4457312
+  },
+  "qualification_or_report_seal": false,
+  "activation": false,
+  "source_receipt_sha256": {
+    "/rhome/yanzhu/ML_CSA/genexus_csa_project/all_csa_run_screen_20261027/source_archive_roster.csv": "44cc8c459ef2d32e2d5e993aff8786f6004e138668db78e7fbe48c5dd4a19621",
+    "/rhome/yanzhu/ML_CSA/genexus_csa_project/refreshes/20261201_genexus_72/delta_verification.json": "5525b70f8c11bb4d087c30741c7f77debab67144c494ea7ad5f0d0a4b5b77749",
+    "/rhome/yanzhu/ML_CSA/genexus_csa_project/refreshes/20261201_genexus_72/delta_new_verified_payloads.csv": "5364dd38a9c27afb759f667e789577007bd1609c69211415bc243e32eb8191cd",
+    "/rhome/yanzhu/ML_CSA/genexus_csa_project/refreshes/20261201_genexus_72/delta_verified_archives.csv": "a0d74ca6b62fa864894898a2dad956ae91ed8ca498a118723993e2242ac0bef8",
+    "/rhome/yanzhu/ML_CSA/genexus_csa_project/refreshes/20261201_genexus_72/key_retry_gsuyjqpe/delta_verification.json": "4ecd75af19471af72ce5e510107fbc8fe1664096112cdddfd44dd5f5b2dd93a5",
+    "/rhome/yanzhu/ML_CSA/genexus_csa_project/refreshes/20261201_genexus_72/key_retry_gsuyjqpe/delta_new_verified_payloads.csv": "76d252d25bebf23613de678f0703272327f6f74ecc5da328b39d4f69a5c718a2",
+    "/rhome/yanzhu/ML_CSA/genexus_csa_project/refreshes/20261201_genexus_72/key_retry_gsuyjqpe/delta_verified_archives.csv": "74bc6f387c9624767bb21f3caaff514abcbc38e795fe4d4700df17cd5945a4db",
+    "/rhome/yanzhu/ML_CSA/genexus_csa_project/refreshes/20261201_genexus_72/explicit_trust_d4hx9ba8/delta_verification.json": "5eaf663f29b96ff8fcba569b5836affd1e804b3c810fb2409f98e8d0da838e8e",
+    "/rhome/yanzhu/ML_CSA/genexus_csa_project/refreshes/20261201_genexus_72/explicit_trust_d4hx9ba8/delta_new_verified_payloads.csv": "289aac70bc86eb8ae4e4728faf8ee6f3efccb0a0c4205bcebab2d9342cf6ee0e",
+    "/rhome/yanzhu/ML_CSA/genexus_csa_project/refreshes/20261201_genexus_72/explicit_trust_d4hx9ba8/delta_verified_archives.csv": "289aac70bc86eb8ae4e4728faf8ee6f3efccb0a0c4205bcebab2d9342cf6ee0e"
+  },
+  "supersedes_core_complete_sha256": "37bfd43218e4d1b153dd2cfbe4f561f486c1358c7337d178e41801aa5a684973",
+  "revision": "primary_scoped_barcodes_20261202"
+}

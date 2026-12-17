@@ -1,0 +1,74 @@
+{
+  "version": "qpm-outcome-qualified-reference-1.3.0-moderate-separation",
+  "policy": {
+    "policy_version": "allocation-gap-moderate-development-screen-20261113-1.3",
+    "barcode_grouping_method": "allocation_gap",
+    "minimum_reads_per_lane": {
+      "GX5": 12500000,
+      "GX7": 25000000,
+      "GX8": 25000000,
+      "GX9": 50000000
+    },
+    "dropout_ratio_to_material_median": 0.15,
+    "partial_imbalance_ratio_to_material_median": 0.4,
+    "absolute_dropout_read_floor": 100.0,
+    "overrepresentation_ratio_to_survivor_median": 2.5,
+    "minimum_barcodes_per_present_material": 2,
+    "minimum_boundary_fold_gap": 5.0,
+    "minimum_upper_group_barcodes": 2,
+    "maximum_upper_group_fold_spread": 3.0,
+    "gap_threshold_sensitivity_factors": [
+      0.8,
+      1.0,
+      1.2
+    ],
+    "minimum_log_gap_dominance": 1.5,
+    "relative_low_yield_ratio": 0.4,
+    "severe_relative_low_yield_ratio": 0.15,
+    "expected_overrepresentation_ratio": 2.0,
+    "enable_moderate_separation": true,
+    "moderate_minimum_boundary_fold_gap": 2.0,
+    "moderate_minimum_upper_group_barcodes": 2,
+    "moderate_maximum_upper_group_fold_spread": 2.0,
+    "moderate_maximum_lower_to_upper_median_ratio": 0.4,
+    "moderate_ratio_sensitivity_cutoffs": [
+      0.35,
+      0.4,
+      0.45
+    ],
+    "require_all_known_sibling_observations_to_qualify": true
+  },
+  "policy_sha256": "a7508c20bc2becac27e14f41cbe36c6135dba33edb5788e6ddc9359bca87fbc1",
+  "input_sha256": {
+    "csa_ml_dataset.parquet": "5b2116670a6a1a878947313583ddac8bb6a10207a82315e40446e74a7be2524b",
+    "dna_rna_barcode_counts.csv": "96454af1d3967d418ff13ef9fe77e1f5220088128ab38f797134f40acbf4957e"
+  },
+  "code_sha256": "e50527e31d607cefea678d0dc70534415d199b2479d0319b3287641435d43ad2",
+  "summary": {
+    "observations": 2738,
+    "physical_runs": 2335,
+    "reference_eligible_observations": 1247,
+    "reference_eligible_physical_runs": 1132,
+    "reference_eligible_instruments": 42,
+    "below_chip_lane_read_criterion": 774,
+    "unresolved_chip_lane_read_criterion": 384,
+    "sample_dropout_or_imbalance_observations": 209,
+    "unresolved_barcode_screen_observations": 663,
+    "qualification_status_counts": {
+      "passed": 1247,
+      "failed": 862,
+      "unresolved": 512,
+      "excluded_by_physical_run_guard": 117
+    },
+    "chip_type_counts": {
+      "GX8": 813,
+      "GX5": 795,
+      "GX7": 626,
+      "GX9": 504
+    }
+  },
+  "scope_warning": "Thresholds are evaluated on each retained CSA's analyzed lanes. Physical-run active lanes are not substituted and archived totals are never summed.",
+  "interpretation": "User-defined outcome-qualified historical reference, not confirmed fault-free controls. Applies only to historical references, never to whether a target can be diagnosed or to predictive-model training inclusion.",
+  "created_utc": "2026-12-02T17:34:40.847001+00:00",
+  "table_sha256": "9ede1a06e464022a8666a090f75797d4acbec62e8a8879988a07d5464ed78efe"
+}

@@ -1,0 +1,17 @@
+{
+  "builder_sha256": "91c87d43f9fba0c4564bc14e3749f75bae96c58915ec34c1dd4da2da8a249a01",
+  "completed_utc": "2026-12-02T17:32:01.243749+00:00",
+  "gate_sha256": "09047ea12a5e7d790a03c1fc21396f7480dc8bd24a50fe2c30db26b224227ed3",
+  "pytest_result": "80 passed, 35 subtests passed in 28.59s",
+  "source_test_hashes": {
+    "/rhome/yanzhu/ML_CSA/genexus_csa_project/combined_fleet_refresh_20261201/bank_builder/build_bank.py": "91c87d43f9fba0c4564bc14e3749f75bae96c58915ec34c1dd4da2da8a249a01",
+    "/rhome/yanzhu/ML_CSA/genexus_csa_project/combined_fleet_refresh_20261201/bank_builder/test_build_bank.py": "6915cf922654750777c739ef14817b2c2f8df0de7d674815b90f8b0e06b83392",
+    "/rhome/yanzhu/ML_CSA/genexus_csa_project/qpm_reference_performance_gate.py": "09047ea12a5e7d790a03c1fc21396f7480dc8bd24a50fe2c30db26b224227ed3",
+    "/rhome/yanzhu/ML_CSA/genexus_csa_project/test_elapsed_qpm_release.py": "4d6912c68982cbbb6c12fc3cf25ea9a5baa286d8f020c6c7ff0463c00164f844",
+    "/rhome/yanzhu/ML_CSA/genexus_csa_project/test_qpm_grouping_runtime.py": "428f267b509a35dad5db270ccbb94bba38585ef3922dbb06010345ed1532d610",
+    "/rhome/yanzhu/ML_CSA/genexus_csa_project/test_qpm_reference_performance_gate.py": "e5fd2e83bb85fb482a1c835913c4e76cb5d726693bc281826a299e76e76232c1",
+    "/rhome/yanzhu/ML_CSA/genexus_csa_project/test_qpm_reference_qualification.py": "40034c461723afabdca25c654ae927ba6a3587eaa5a3b9c2b142d2df5721d601"
+  },
+  "status": "passed",
+  "test_suite_sha256": "6915cf922654750777c739ef14817b2c2f8df0de7d674815b90f8b0e06b83392"
+}

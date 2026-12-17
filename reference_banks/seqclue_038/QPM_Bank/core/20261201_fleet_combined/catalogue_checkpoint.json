@@ -1,0 +1,105 @@
+{
+  "cache": {
+    "timing_rows": 4457312,
+    "unavailable_or_unverified_command_intervals": 1430513,
+    "verified_command_intervals": 3026799,
+    "waveform_archives": 2379,
+    "waveform_rows": 4457312
+  },
+  "catalogues": {
+    "all_instruments_includes_target_instrument": true,
+    "catalogues": {
+      "all_instrument": {
+        "physical_signatures": 2254,
+        "timed_signatures": 2244
+      },
+      "same_instrument": {
+        "physical_signatures": 8847,
+        "timed_signatures": 8836
+      }
+    },
+    "eligible_reference_instruments": 20,
+    "eligible_reference_physical_runs": 372,
+    "eligible_reference_waveforms": 157126,
+    "eligible_timed_operations": 157011,
+    "eligible_timed_physical_runs": 372,
+    "excluded_target_waveforms": 34346,
+    "holdout": {
+      "limitation": "Prior recorded run dates are not proof of source availability at report time.",
+      "prior_source_scope_comparisons": 2198,
+      "sibling_same_date_future_and_unqualified_excluded": true,
+      "tested_real_target_scopes": 13
+    },
+    "per_target_prior_date_filter": true,
+    "static_catalogues_are_not_target_prior_counts": true,
+    "status": "passed",
+    "target_waveforms_after_trace_qc": 2341532,
+    "thresholds": "one run allows descriptive waveform; eight physical runs for outcome peers and shape percentile; separate support/calibration requirements"
+  },
+  "inputs": {
+    "builder_code": {
+      "bank_builder/build_bank.py": "91c87d43f9fba0c4564bc14e3749f75bae96c58915ec34c1dd4da2da8a249a01",
+      "outcome_reference.py": "94f5ecdd1f06202d30588366fb7748055e59b78855b5866ae4899d27df6e4ebc",
+      "qpm_command_elapsed.py": "b8e8180c6de8256b42518306129cbc159c4290a15bec3923c7ae4c7c8027279d",
+      "qpm_diagnostic_extensions.py": "56ad72f1ae47f1cb5c38c7e96e180d748d9572b23a622afa0373ee566077182d",
+      "qpm_dropout_plugin.py": "58daf724ec2ba35b47a70c5dd4a61059cd1c29f54fa6e5bfa4df2252b6afdf1f",
+      "qpm_elapsed_comparison.py": "c0c0f320f47a1bb30f87ec1ef37b9394d20afaebe0ffbf6cb34a7ee4e7d90aa5",
+      "qpm_grouping_runtime.py": "e62019c71c27f35e48a0978aa1c116cc666f4446041f9db8090a50fd30230682",
+      "qpm_reference_performance_gate.py": "09047ea12a5e7d790a03c1fc21396f7480dc8bd24a50fe2c30db26b224227ed3",
+      "qpm_reference_qualification.py": "e50527e31d607cefea678d0dc70534415d199b2479d0319b3287641435d43ad2",
+      "qpm_trace_quality.py": "347e6962888af940c1d160d8d145e84f7e8953c64212426210a8c410f6ca87ca",
+      "qpm_waveform_reference.py": "61cb500b69948395aa0f5c6c2c4ae10732d71ef34d330b73f3c0d3635dac7051"
+    },
+    "config_sha256": "5e7eed40ed9f204c6c8891a83c65b912451c3bc8fd7f68e9ddc2194b1884c36f",
+    "core_complete_sha256": "38b6334add4e5743a842a031840de15cdd3de9273ec2e38fe04bdb8fb732d8c7",
+    "required_inputs": 18,
+    "status": "complete"
+  },
+  "output_hashes": {
+    "archive_parse_audit.csv": "8fdc60cf5cfcf2e71c93763de90a051c6a1db660781ba55e5dc93f00399cec64",
+    "archive_primary_decisions.csv": "ae76e398cab0a9d33ecb302dbde39b5c7636630df09f895d786a82675daf9217",
+    "command_elapsed_catalogue_build.json": "58389ca6dbd6e31132ba7b049e99989a2a1389611a44df7f0c3e93f4dc05708c",
+    "command_elapsed_coverage_by_archive.csv": "3bdc12e210eb4cd53f2e795ef070497f876d4778a4c4d0ddab2bb2e13fe0b677",
+    "core_complete.json": "38b6334add4e5743a842a031840de15cdd3de9273ec2e38fe04bdb8fb732d8c7",
+    "csa_inventory.csv": "1dc908b93d8522680c4f64e3c0d1fc29da2fc68d569570cde57fbf88065fa4b5",
+    "csa_ml_dataset.parquet": "5b2116670a6a1a878947313583ddac8bb6a10207a82315e40446e74a7be2524b",
+    "csa_reference_qualification.csv": "9ede1a06e464022a8666a090f75797d4acbec62e8a8879988a07d5464ed78efe",
+    "csa_reference_qualification_manifest.json": "be63da22d55d7be4772f53753b7af11b8776e945ddcbf20d064c8d765d25f4b9",
+    "csa_transfer_manifest.csv": "efedb470430a30f4bcc6e6c375f5d543f0ec965ba89f523379050864abc5b9bc",
+    "duplicate_archives.csv": "6eb65aa0db4e0b50898163624436eda6f8f46681279b0e036d834661021d5e73",
+    "instrument_coverage.csv": "791308b6d1584e48da854db0afc0be38a7c472fa84a10e62a916cd6cd096e3bc",
+    "known_low_performance_runs.csv": "a32b102e59af4e91e119588147108914d1b068183a9ad4c50712eead1e941658",
+    "known_low_performance_runs_manifest.json": "28634ea5dd2136c1e9a69dab60dabb07c549808ab8dec0795617fc4ac2ea9270",
+    "new_outcome_source_provenance.csv": "4cd5e090f1234af03158221b70326e8cc729970c0ddd2e49706fd1e3b4086301",
+    "outcome_peer_members.parquet": "8877b0f0b4908d364c56abf42f4dff544ff0084c1e1c8e51c402c2a1b0750341",
+    "outcome_reference_policy.json": "3b32a902e0c3c11971017bf44fac1451fa91fa52db92c4580de4bd3cf7901b68",
+    "peer_screen_by_observation.csv": "5ffce9af49e4055c9d1978a6950928729a46fd7281a5063501289657af4a3e15",
+    "peer_screen_by_outcome.parquet": "58e85fdee4075f51c7aa614c92c331a4b60f60fd952d7476a2be515c7d7e7778",
+    "qpm_all_instrument_command_elapsed_catalog.csv": "27e9c4d720e470576cc9005024458291f60ba4b3366cac916d9e2ea782a4e8c4",
+    "qpm_all_instrument_reference_catalog.csv": "1b90e3dff2de98b85a73c3a49db48a151e6204f68ecb6547599bd3579fdb5f55",
+    "qpm_command_elapsed.parquet": "c39b9cd70002adf9761594e031654c62e93198da60d8f2edcb8f43b05c5ec9d0",
+    "qpm_command_elapsed_manifest.json": "2259bbe812f4ed6146279d9174ea4225cb89cc92ecb1eac9da992e1a6c61925d",
+    "qpm_cross_instrument_reference_catalog.csv": "1b90e3dff2de98b85a73c3a49db48a151e6204f68ecb6547599bd3579fdb5f55",
+    "qpm_cross_step_location_reference_catalog.parquet": "ac228517e523e696221c3ec5053108b701d8892a42890f606807bd9c238929ec",
+    "qpm_dropout_plugin_config.json": "5e7eed40ed9f204c6c8891a83c65b912451c3bc8fd7f68e9ddc2194b1884c36f",
+    "qpm_failure_examples/dna_rna_balance_by_run.csv": "ba77ad34896346ec2d60d53573f808b9364de13e61e9701a97fc04e552e6f401",
+    "qpm_failure_examples/dna_rna_barcode_counts.csv": "96454af1d3967d418ff13ef9fe77e1f5220088128ab38f797134f40acbf4957e",
+    "qpm_nominal_volume_model.json": "8bb7c9029331ede27a278ad106403c7f57338a52c3520ed0f5b9714fa66d072a",
+    "qpm_operation_waveforms.parquet": "ad19a7c0cf8f1b038437742140c7825c59aff50ad661d485899ccc841ccc3deb",
+    "qpm_physical_operation_context.parquet": "3d43b927a4035efda7093217749f94e82b058fc9f07ae266eb52f487c4ddc3c7",
+    "qpm_physical_operation_context_manifest.json": "45cf39b748775d2c5a774382e30b0078ee0255224b836a4d4f988ddfa0373533",
+    "qpm_same_instrument_command_elapsed_catalog.csv": "68d480d2051d40527f9109bcceae66a1bcd0ac5a1c3f76afbdf05036081e8ea8",
+    "qpm_same_instrument_reference_catalog.csv": "65d9954427598f5e1ec496cb29d65b1a4859067fd66ba3afe3290d4d7a78731a",
+    "qpm_same_step_location_reference_catalog.parquet": "b5098ea65ccd3dd5459aff118cb7cc2d8c4f73113a4a324bacc0e96d230bddca",
+    "qpm_trace_quality.parquet": "009850ab0e4ea72fd06cd198ca74bfbbd70ecb29897b888ab9b9db1d6b4c03ce",
+    "qpm_trace_quality_manifest.json": "154a57853cdf0df64557acb666828b4b0fedd486d599871a002940509d197437",
+    "qpm_waveform_reference_policy.json": "1e491cf4e1fd2cfecece8a29fa0dc4ff0d648a41753ed82c92483a1b5903c77c",
+    "reference_observations.csv": "8dd7780241a5698b9bbb3e09a8c20bb278adf1fbdd8de60db055825b814dcb9d",
+    "reference_qualification_policy.json": "e68d8734887e64cebf4cbbf36670f11409b30f2a1898255067a95a2f947adf33",
+    "source_archive_status.csv": "28be4cffd9e3d2e51d8ddb8c6378a3635e90956c7aae1d6ce8340bede3467093",
+    "waveform_reference_qualification.csv": "cd5ddfea8068eacaeac53a2e36220307c8f9ba848d2a97fdb221e561af57191a",
+    "waveform_reference_qualification_manifest.json": "6549b996e8847fc0db1aaa553c440ee32920ab2edf0936d22a88cb0229698731",
+    "weighted_history_catalogue_build.json": "58389ca6dbd6e31132ba7b049e99989a2a1389611a44df7f0c3e93f4dc05708c"
+  },
+  "status": "catalogues_complete_not_sealed"
+}
